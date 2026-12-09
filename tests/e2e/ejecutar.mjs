@@ -6,8 +6,8 @@
 // 2. Arranca `astro dev --background` con IDENTITY_URL y ACE_GITHUB_* apuntando
 //    a esos sustitutos (una variable del proceso tiene prioridad sobre .env).
 //    Así la prueba nunca escribe en el repositorio real.
-// 3. Ejecuta la prueba del flujo de revisión en Chrome y, al acabar, para el
-//    servidor con `astro dev stop` y el sustituto.
+// 3. Ejecuta en Chrome la prueba del flujo de revisión y la de los borradores
+//    de eventos y, al acabar, para el servidor con `astro dev stop` y los sustitutos.
 //
 // Astro solo admite un servidor de desarrollo a la vez: si ya hay uno en
 // marcha, la prueba no empieza (páralo con `npx astro dev stop`). Así el
@@ -23,6 +23,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { arrancarGitHub } from "./github-mock.mjs";
 import { arrancarIdentidad } from "./identidad-mock.mjs";
+import { probarBorradoresEventos } from "./eventos-borradores.mjs";
 import { probarFlujoRevision } from "./flujo-revision.mjs";
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -68,7 +69,10 @@ try {
   const base = m[1].replace(/\/$/, "");
   await esperarServidor(base);
   console.log(`astro dev en ${base}, Identity simulada en ${identidad.url}, GitHub simulado en ${github.url}\n`);
+  console.log("— Flujo de revisión y publicación de artículos —");
   fallos = await probarFlujoRevision(base, github);
+  console.log("\n— Borradores de eventos —");
+  fallos += await probarBorradoresEventos(base);
 } catch (e) {
   console.error("FALLO ", e instanceof Error ? e.message : e);
 } finally {

@@ -1,9 +1,11 @@
 ---
 import Base from "../../../layouts/Base.astro";
 import PaginaEditor from "../../../components/editor/PaginaEditor.astro";
+import EditorArticulo from "../../../components/editor/EditorArticulo";
 import { leerBorrador } from "../../../lib/borradores";
 import { datosFirma, firmaDe } from "../../../lib/firma";
 import { opcionesEventos } from "../../../lib/cronicas";
+import { opcionesEquipos } from "../../../lib/opciones-equipos";
 import { accionesPermitidas, puedeEditar, ultimaDevolucion } from "../../../lib/flujo";
 
 export const prerender = false;
@@ -30,6 +32,9 @@ const firma = borrador
 // Eventos para «Evento relacionado». Si el elegido ya no existe, se muestra «Ninguno».
 const eventos = await opcionesEventos();
 const evento = eventos.some((e) => e.id === borrador?.evento) ? borrador!.evento : null;
+// Equipos: solo los que siguen existiendo.
+const equiposPosibles = await opcionesEquipos();
+const equipos = (borrador?.equipos ?? []).filter((id) => equiposPosibles.some((e) => e.id === id));
 ---
 
 {
@@ -38,31 +43,37 @@ const evento = eventos.some((e) => e.id === borrador?.evento) ? borrador!.evento
       titulo={borrador.titulo || "Borrador sin título"}
       nota={nota}
       historial={borrador.historial}
-      datos={{
-        id: borrador.id,
-        version: encontrado.version,
-        titulo: borrador.titulo,
-        resumen: borrador.resumen,
-        area: borrador.area,
-        imagen: borrador.imagen,
-        imagenAlt: borrador.imagenAlt,
-        evento,
-        eventos,
-        contenido: borrador.contenido,
-        actualizado: borrador.actualizado,
-        estadoRevision: borrador.estado,
-        editable: puedeEditar(usuario, borrador),
-        acciones: accionesPermitidas(usuario, borrador),
-        devolucion: devolucion
-          ? { comentario: devolucion.comentario ?? "", por: devolucion.por.nombre, fecha: devolucion.fecha }
-          : null,
-        creador: borrador.propietario.nombre,
-        firma: datosFirma(firma!),
-        publicacion: borrador.publicacion
-          ? { slug: borrador.publicacion.slug, urlCommit: borrador.publicacion.urlCommit }
-          : null,
-      }}
-    />
+    >
+      <EditorArticulo
+        client:only="react"
+        inicial={{
+          id: borrador.id,
+          version: encontrado.version,
+          titulo: borrador.titulo,
+          resumen: borrador.resumen,
+          area: borrador.area,
+          imagen: borrador.imagen,
+          imagenAlt: borrador.imagenAlt,
+          evento,
+          eventos,
+          equipos,
+          opcionesEquipos: equiposPosibles,
+          contenido: borrador.contenido,
+          actualizado: borrador.actualizado,
+          estadoRevision: borrador.estado,
+          editable: puedeEditar(usuario, borrador),
+          acciones: accionesPermitidas(usuario, borrador),
+          devolucion: devolucion
+            ? { comentario: devolucion.comentario ?? "", por: devolucion.por.nombre, fecha: devolucion.fecha }
+            : null,
+          creador: borrador.propietario.nombre,
+          firma: datosFirma(firma!),
+          publicacion: borrador.publicacion
+            ? { slug: borrador.publicacion.slug, urlCommit: borrador.publicacion.urlCommit }
+            : null,
+        }}
+      />
+    </PaginaEditor>
   ) : (
     <Base title="Borrador no encontrado">
       <section class="contenedor no-encontrado">

@@ -1,0 +1,77 @@
+---
+import Base from "../../../../layouts/Base.astro";
+import PaginaEditor from "../../../../components/editor/PaginaEditor.astro";
+import EditorEvento from "../../../../components/editor/EditorEvento";
+import {
+  equipoFijo,
+  equiposPermitidos,
+  formularioDe,
+  leerBorradorEvento,
+  puedeEditarEvento,
+} from "../../../../lib/borradores-eventos";
+
+export const prerender = false;
+
+const usuario = Astro.locals.usuario!;
+// leerBorradorEvento comprueba el permiso: editores, o un rol del equipo del borrador.
+// Si no existe o no puede verlo, se responde igual (404) para no revelar nada.
+const encontrado = await leerBorradorEvento(usuario, Astro.params.id ?? "");
+if (!encontrado) Astro.response.status = 404;
+
+const borrador = encontrado?.borrador;
+const equipos = await equiposPermitidos(usuario);
+const nota =
+  borrador && borrador.propietario.id !== usuario.id ? `Borrador de ${borrador.propietario.nombre}` : undefined;
+---
+
+{
+  encontrado && borrador ? (
+    <PaginaEditor
+      titulo={borrador.titulo || "Evento sin título"}
+      descripcion="Editor de eventos de AstroCiencias Ecuador."
+      volver="/escribir#eventos"
+      nota={nota}
+    >
+      <EditorEvento
+        client:only="react"
+        inicial={{
+          id: borrador.id,
+          version: encontrado.version,
+          actualizado: borrador.actualizado,
+          editable: puedeEditarEvento(borrador),
+          campos: formularioDe(borrador),
+          descripcion: borrador.descripcion,
+          equipos,
+          equipoFijo: equipoFijo(usuario, equipos),
+        }}
+      />
+    </PaginaEditor>
+  ) : (
+    <Base title="Borrador no encontrado">
+      <section class="contenedor no-encontrado">
+        <p class="etiqueta">404</p>
+        <h1>No encontramos este borrador</h1>
+        <p>Puede que se haya borrado o que no tengas acceso a él.</p>
+        <a href="/escribir#eventos" class="boton boton-principal">Volver a la lista</a>
+      </section>
+    </Base>
+  )
+}
+
+<style>
+  .no-encontrado {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
+    padding-block: 96px;
+  }
+
+  h1 {
+    font-size: clamp(30px, 5vw, 40px);
+  }
+
+  p {
+    color: var(--texto-suave);
+  }
+</style>

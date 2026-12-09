@@ -1,6 +1,4 @@
-  // En `astro dev` el .env solo llega a import.meta.env, no a process.env.
-  // Fuera de dev se lee solo process.env, como antes (no se incrusta al compilar).
-  const explicita = (import.meta.env.DEV && import.meta.env.IDENTITY_URL) || process.env.IDENTITY_URL;// Sesión y roles del editor propio (/escribir), con Netlify Identity.
+// Sesión y roles del editor propio (/escribir), con Netlify Identity.
 //
 // Roles, en app_metadata.roles del usuario (solo los puede cambiar un
 // administrador del sitio en Netlify, nunca el propio usuario):
@@ -10,6 +8,11 @@
 //                       También es la firma de lo que publica quien lo tiene,
 //                       sea autor o editor (src/lib/publicar.ts): sin él, sus
 //                       borradores no se pueden publicar.
+//   "equipo:<slug>"   → borradores de eventos de ese equipo (src/content/equipos/<slug>.yaml).
+//                       Puede tener varios. Solo, sin «autor» ni «editor», cuenta
+//                       como «autor» (escriben las crónicas de sus eventos); sus
+//                       artículos nuevos llevan ya elegidos sus equipos.
+//                       Los editores escriben eventos de cualquier equipo sin él.
 //
 // Todo se comprueba aquí, en el servidor: el token del navegador se valida
 // contra Netlify Identity en cada petición.
@@ -27,6 +30,8 @@ export interface Usuario {
   rol: Rol;
   /** Ficha en la colección «autores» (rol «autor:<slug>»), de autores y editores. */
   autor: string | null;
+  /** Equipos de sus roles «equipo:<slug>» (sin comprobar que existan: lo hace src/lib/borradores-eventos.ts). */
+  equipos: string[];
 }
 
 /** URL de la API de Netlify Identity del sitio. */
@@ -52,13 +57,24 @@ interface UsuarioIdentity {
 }
 
 /** Convierte los roles de app_metadata en el rol de la aplicación. */
-export function rolDesdeMetadatos(roles: unknown): { rol: Rol; autor: string | null } | null {
+export function rolDesdeMetadatos(
+  roles: unknown,
+): { rol: Rol; autor: string | null; equipos: string[] } | null {
   const lista = Array.isArray(roles) ? roles.filter((r): r is string => typeof r === "string") : [];
   const vinculo = lista.find((r) => r.startsWith("autor:"));
-  const slug = vinculo?.slice("autor:".length).trim() || null;
+  const autor = vinculo?.slice("autor:".length).trim() || null;
+  const equipos = [
+    ...new Set(
+      lista
+        .filter((r) => r.startsWith("equipo:"))
+        .map((r) => r.slice("equipo:".length).trim())
+        .filter(Boolean),
+    ),
+  ];
   // Un editor con ficha la conserva: firma lo que escribe (no cambia sus permisos).
-  if (lista.includes("editor")) return { rol: "editor", autor: slug };
-  if (lista.includes("autor")) return { rol: "autor", autor: slug };
+  if (lista.includes("editor")) return { rol: "editor", autor, equipos };
+  // Con solo roles de equipo, los mismos permisos que un autor.
+  if (lista.includes("autor") || equipos.length > 0) return { rol: "autor", autor, equipos };
   return null;
 }
 

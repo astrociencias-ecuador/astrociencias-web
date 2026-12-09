@@ -26,6 +26,7 @@ import {
 import type { Usuario } from "./identidad";
 import { esImagenDelBorrador, limpiarHtml, textoPlano } from "./limpiar-html";
 import { LIMITES } from "./limites";
+import { equiposValidos } from "./opciones-equipos";
 
 export interface Borrador {
   id: string;
@@ -44,6 +45,11 @@ export interface Borrador {
   imagenAlt: string;
   /** Evento relacionado (id de src/content/eventos), opcional. */
   evento: string | null;
+  /**
+   * Equipos relacionados (ids de src/content/equipos), opcional. Al crearlo
+   * vienen elegidos los de los roles «equipo:<slug>» de quien lo crea.
+   */
+  equipos: string[];
   /** HTML ya limpio. */
   contenido: string;
   creado: string;
@@ -94,11 +100,16 @@ export function puedeAcceder(usuario: Usuario, borrador: Borrador): boolean {
  * Lee un borrador si el usuario tiene permiso. Si no existe o no es suyo
  * devuelve null en ambos casos, para no revelar qué borradores existen.
  */
-export async function leerBorrador(usuario: Usuario, id: string): Promise<BorradorConVersion | null> {
+export async function leerBorrador(
+  usuario: Usuario,
+  id: string,
+  { avisar = true } = {},
+): Promise<BorradorConVersion | null> {
   if (!esIdValido(id)) return noEncontrado(id, "id no válido");
   const tienda = tiendaBorradores();
   const entrada = await tienda.getWithMetadata(id, { type: "json" });
-  if (!entrada?.data) return noEncontrado(id, "no existe en la tienda");
+  // avisar: false → puede ser de otra tienda (p. ej. la imagen de un borrador de evento).
+  if (!entrada?.data) return avisar ? noEncontrado(id, "no existe en la tienda") : null;
   const etag = entrada.etag ?? (await etagEmulado(tienda, id));
   if (!etag) return noEncontrado(id, "Blobs no devolvió ETag");
   const borrador = normalizar(entrada.data as Borrador);
@@ -119,11 +130,13 @@ function normalizar(borrador: Borrador): Borrador {
     historial: Array.isArray(borrador.historial) ? borrador.historial : [],
     // Los borradores anteriores al campo «Evento relacionado» no lo tienen.
     evento: typeof borrador.evento === "string" ? borrador.evento : null,
+    // Ni los anteriores al campo «Equipos».
+    equipos: Array.isArray(borrador.equipos) ? borrador.equipos : [],
   };
 }
 
 /** Solo en `astro dev`: explica en la terminal por qué un borrador da 404. */
-function noEncontrado(id: string, motivo: string): null {
+export function noEncontrado(id: string, motivo: string): null {
   if (import.meta.env.DEV) console.warn(`[borradores] 404 para ${id}: ${motivo}`);
   return null;
 }
@@ -134,7 +147,7 @@ function noEncontrado(id: string, motivo: string): null {
  * ETag que el emulador compara en `onlyIfMatch`. En producción Blobs
  * siempre lo envía y, si faltara, el borrador no se considera válido.
  */
-async function etagEmulado(tienda: ReturnType<typeof tiendaBorradores>, id: string) {
+export async function etagEmulado(tienda: ReturnType<typeof getStore>, id: string) {
   if (!import.meta.env.DEV) return undefined;
   const { blobs } = await tienda.list({ prefix: id });
   return blobs.find((b) => b.key === id)?.etag || undefined;
@@ -157,6 +170,8 @@ export async function crearBorrador(usuario: Usuario): Promise<BorradorConVersio
     imagen: null,
     imagenAlt: "",
     evento: null,
+    // Quien tiene rol de equipo escribe sobre todo crónicas de sus eventos.
+    equipos: await equiposValidos(usuario.equipos),
     contenido: "",
     creado: ahora,
     actualizado: ahora,
@@ -177,6 +192,8 @@ export interface CambiosBorrador {
   imagenAlt?: unknown;
   /** Id de un evento de src/content/eventos; si no existe, se guarda sin evento. */
   evento?: unknown;
+  /** Ids de src/content/equipos; los que no existen se descartan. */
+  equipos?: unknown;
   contenido?: unknown;
 }
 
@@ -217,6 +234,7 @@ export async function guardarBorrador(
     imagen,
     imagenAlt: imagen ? textoPlano(cambios.imagenAlt, LIMITES.imagenAlt) : "",
     evento,
+    equipos: await equiposValidos(cambios.equipos),
     contenido: typeof cambios.contenido === "string" ? limpiarHtml(cambios.contenido, id) : "",
     actualizado: new Date().toISOString(),
   };

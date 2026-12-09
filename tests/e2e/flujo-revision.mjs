@@ -9,41 +9,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
-import { chromium } from "playwright-core";
 import { USUARIOS } from "./identidad-mock.mjs";
-
-/** PNG RGBA con un degradado, para probar que se reduce a 1600 px y se pasa a WebP. */
-function crearPng(ancho, alto) {
-  const fila = 1 + ancho * 4;
-  const crudo = Buffer.alloc(fila * alto);
-  for (let y = 0; y < alto; y++) {
-    for (let x = 0; x < ancho; x++) {
-      const i = y * fila + 1 + x * 4;
-      crudo[i] = (x * 255) / ancho;
-      crudo[i + 1] = (y * 255) / alto;
-      crudo[i + 2] = ((x + y) * 7) & 255;
-      crudo[i + 3] = 255;
-    }
-  }
-  const trozo = (tipo, datos) => {
-    const largo = Buffer.alloc(4);
-    largo.writeUInt32BE(datos.length);
-    const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(tipo), datos])));
-    return Buffer.concat([largo, Buffer.from(tipo), datos, crc]);
-  };
-  const cabecera = Buffer.alloc(13);
-  cabecera.writeUInt32BE(ancho, 0);
-  cabecera.writeUInt32BE(alto, 4);
-  cabecera.set([8, 6, 0, 0, 0], 8); // 8 bits, RGBA
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    trozo("IHDR", cabecera),
-    trozo("IDAT", zlib.deflateSync(crudo)),
-    trozo("IEND", Buffer.alloc(0)),
-  ]);
-}
+import { abrirNavegador, contador, crearPng, datosEditor, peticion, textoReal } from "./navegador.mjs";
 
 /** Ancho y alto de un WebP (VP8, VP8L o VP8X), o null si no es WebP. */
 function tamanoWebp(b) {
@@ -80,59 +47,9 @@ export async function probarFlujoRevision(base, github) {
     .replace(/\.md$/, "");
   const COMENTARIO = "Falta citar la fuente del dato & revisar la conclusión.";
 
-  let pasos = 0;
-  const fallos = [];
-  const ok = (cond, texto) => {
-    pasos++;
-    console.log(`${cond ? "OK   " : "FALLO"}  ${texto}`);
-    if (!cond) fallos.push(texto);
-  };
-
-  // Chrome instalado en el equipo (o el ejecutable de CHROME_PATH): no se descarga ningún navegador.
-  const browser = await chromium.launch(
-    process.env.CHROME_PATH
-      ? { executablePath: process.env.CHROME_PATH, headless: true }
-      : { channel: "chrome", headless: true },
-  );
-  const errores = [];
-  async function sesion(nombre, token) {
-    const ctx = await browser.newContext({ baseURL: base });
-    await ctx.addCookies([{ name: "ace_sesion", value: token, url: base }]);
-    const page = await ctx.newPage();
-    page.on("dialog", (d) => d.accept());
-    page.on("pageerror", (e) => errores.push(`[${nombre}] pageerror: ${e.message}`));
-    page.on("console", (m) => {
-      // Solo se ignora la auditoría de la barra de Astro (dev) interrumpida al navegar.
-      if (m.type() !== "error" || m.text().includes("Error while running audit's match function")) return;
-      errores.push(`[${nombre}] console: ${m.text()}`);
-    });
-    return { ctx, page };
-  }
-  // Peticiones directas a la API, con la cookie de la sesión y el mismo Origin.
-  const api = (page, metodo, ruta, cuerpo) =>
-    page.request.fetch(ruta, {
-      method: metodo,
-      headers: { "Content-Type": "application/json", Origin: base },
-      data: cuerpo,
-    });
-  /** Datos que el servidor pasó a la isla del editor (props serializadas por Astro). */
-  async function datosEditor(page) {
-    const props = await page.locator("astro-island").first().getAttribute("props");
-    const decodificar = (v) =>
-      Array.isArray(v) && typeof v[0] === "number"
-        ? v[0] === 0
-          ? decodificar(v[1])
-          : v[0] === 1
-            ? v[1].map(decodificar)
-            : v[1]
-        : v && typeof v === "object"
-          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, decodificar(x)]))
-          : v;
-    return decodificar(JSON.parse(props)).inicial;
-  }
-  // Las insignias de estado van en mayúsculas por CSS (text-transform) e
-  // innerText devuelve el texto ya transformado: se compara su texto real.
-  const textoReal = async (locator) => ((await locator.textContent()) ?? "").replace(/\s+/g, " ").trim();
+  const { ok, resumen } = contador();
+  const { browser, errores, sesion } = await abrirNavegador(base);
+  const api = (page, metodo, ruta, cuerpo) => peticion(base, page, metodo, ruta, cuerpo);
   const estadoRevision = (page) => textoReal(page.locator(".estado-revision"));
   const esperarGuardado = (page) => page.locator(".barra-estado .estado-guardado").waitFor({ timeout: 15000 });
 
@@ -149,6 +66,7 @@ export async function probarFlujoRevision(base, github) {
       await A.locator("#ed-area").selectOption(AREA);
       ok((await A.locator("#ed-evento option").count()) > 1, "autora: la lista «Evento relacionado» tiene eventos");
       await A.locator("#ed-evento").selectOption(EVENTO);
+      ok((await A.locator("#ed-equipos input:checked").count()) === 0, "autora sin rol de equipo: ningún equipo marcado");
       await A.locator(".cuerpo-editor").click();
       await A.keyboard.type("Primera versión del texto.");
       await esperarGuardado(A);
@@ -257,6 +175,7 @@ export async function probarFlujoRevision(base, github) {
         imagen: urlImagen,
         imagenAlt: "Luna llena",
         evento: EVENTO,
+        equipos: ["sur"],
         contenido:
           "<h2>Cómo observar</h2>" +
           '<p>Texto con <strong>negrita</strong>, <em>cursiva</em> y <a href="https://ace.ec">un enlace</a>. Cuesta 5 * 3 [nota].</p>' +
@@ -433,6 +352,8 @@ export async function probarFlujoRevision(base, github) {
         `imagen: "${rutaImagen}"`,
         'imagenAlt: "Luna llena"',
         `evento: ${JSON.stringify(EVENTO)}`,
+        "equipos:",
+        '  - "sur"',
         "borrador: false",
         "---",
       ].join("\n");
@@ -484,12 +405,9 @@ export async function probarFlujoRevision(base, github) {
         "historial en orden (último primero)",
       );
   } catch (e) {
-    fallos.push(`excepción: ${e.message.split("\n")[0]}`);
-    console.log("FALLO  excepción:", e.message.split("\n").slice(0, 3).join(" | "));
+    ok(false, `excepción: ${e.message.split("\n").slice(0, 3).join(" | ")}`);
   }
 
-  for (const e of errores) console.log("ERROR DEL NAVEGADOR", e);
-  console.log(`\n${pasos - fallos.length}/${pasos} comprobaciones correctas, ${errores.length} errores del navegador`);
   await browser.close();
-  return fallos.length + errores.length;
+  return resumen(errores);
 }

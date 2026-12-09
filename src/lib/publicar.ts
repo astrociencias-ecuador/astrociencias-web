@@ -11,6 +11,7 @@
 // versión (ETag) y campos obligatorios del esquema.
 
 import { leerBorrador, leerImagen, marcarPublicado, type Borrador, type Publicacion } from "./borradores";
+import { equiposValidos } from "./opciones-equipos";
 import { existeEvento } from "./cronicas";
 import { firmaDe } from "./firma";
 import { puedeAplicar } from "./flujo";
@@ -87,6 +88,8 @@ export function markdownDelArticulo(borrador: Borrador, slug: string, autor: str
       ? [`imagen: ${yaml(rutaPublica(borrador.imagen))}`, `imagenAlt: ${yaml(borrador.imagenAlt)}`]
       : []),
     ...(borrador.evento ? [`evento: ${yaml(borrador.evento)}`] : []),
+    // Como los guarda Keystatic (multiRelationship): una lista de ids.
+    ...(borrador.equipos.length ? ["equipos:", ...borrador.equipos.map((e) => `  - ${yaml(e)}`)] : []),
     "borrador: false",
     "---",
   ];
@@ -119,11 +122,12 @@ export async function publicarBorrador(
   if (!firma.ok) return { ok: false, motivo: firma.motivo };
   const autor = firma.ficha;
 
-  // Si el evento relacionado se borró después de elegirlo, se publica sin él
-  // (con una referencia rota la web no compilaría).
+  // Si el evento relacionado o un equipo se borró después de elegirlo, se
+  // publica sin él (con una referencia rota la web no compilaría).
   const articulo: Borrador = {
     ...borrador,
     evento: (await existeEvento(borrador.evento)) ? borrador.evento : null,
+    equipos: await equiposValidos(borrador.equipos),
   };
 
   // Se optimizan antes de subirlas: máximo 1600 px de ancho y WebP (los GIF, tal cual).

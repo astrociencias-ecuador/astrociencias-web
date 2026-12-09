@@ -4,8 +4,8 @@ import { COOKIE_SESION, verificarToken } from "./lib/identidad";
 // Zona privada del editor. /escribir/entrar es pública (inicio de sesión).
 const PAGINAS_PRIVADAS = /^\/escribir(\/|$)/;
 const PAGINAS_PUBLICAS = /^\/escribir\/entrar\/?$/;
-// API privada del editor (borradores e imágenes).
-const API_PRIVADA = /^\/api\/(borradores|imagenes)(\/|$)/;
+// API privada del editor (borradores de artículos y de eventos, e imágenes).
+const API_PRIVADA = /^\/api\/(borradores|borradores-eventos|imagenes)(\/|$)/;
 
 const LECTURA = new Set(["GET", "HEAD"]);
 

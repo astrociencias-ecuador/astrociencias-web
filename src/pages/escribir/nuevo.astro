@@ -1,5 +1,7 @@
 ---
 import PaginaEditor from "../../components/editor/PaginaEditor.astro";
+import EditorArticulo from "../../components/editor/EditorArticulo";
+import { equiposValidos, opcionesEquipos } from "../../lib/opciones-equipos";
 import { datosFirma, firmaDe } from "../../lib/firma";
 import { opcionesEventos } from "../../lib/cronicas";
 
@@ -11,29 +13,36 @@ export const prerender = false;
 const usuario = Astro.locals.usuario!;
 const firma = await firmaDe({ autor: usuario.autor });
 const eventos = await opcionesEventos();
+// Con rol de equipo, sus equipos vienen ya elegidos (suele escribir crónicas de sus eventos).
+const equipos = await equiposValidos(usuario.equipos);
+const equiposPosibles = await opcionesEquipos();
 ---
 
-<PaginaEditor
-  titulo="Nuevo artículo"
-  datos={{
-    id: null,
-    version: null,
-    titulo: "",
-    resumen: "",
-    area: null,
-    imagen: null,
-    imagenAlt: "",
-    evento: null,
-    eventos,
-    contenido: "",
-    actualizado: null,
-    estadoRevision: "edicion",
-    editable: true,
-    // Quien lo crea es su propietario: podrá enviarlo cuando tenga título y texto.
-    acciones: ["enviar"],
-    devolucion: null,
-    creador: usuario.nombre,
-    firma: datosFirma(firma),
-    publicacion: null,
-  }}
-/>
+<PaginaEditor titulo="Nuevo artículo">
+  <EditorArticulo
+    client:only="react"
+    inicial={{
+      id: null,
+      version: null,
+      titulo: "",
+      resumen: "",
+      area: null,
+      imagen: null,
+      imagenAlt: "",
+      evento: null,
+      eventos,
+      equipos,
+      opcionesEquipos: equiposPosibles,
+      contenido: "",
+      actualizado: null,
+      estadoRevision: "edicion",
+      editable: true,
+      // Quien lo crea es su propietario: podrá enviarlo cuando tenga título y texto.
+      acciones: ["enviar"],
+      devolucion: null,
+      creador: usuario.nombre,
+      firma: datosFirma(firma),
+      publicacion: null,
+    }}
+  />
+</PaginaEditor>

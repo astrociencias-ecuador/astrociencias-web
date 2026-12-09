@@ -1,6 +1,7 @@
-/* Editor de artículos: hoja blanca en modo lectura, como los artículos del blog. */
+/* Editores de artículos y de eventos: hoja blanca en modo lectura, como los artículos del blog. */
 
-.editor-articulo {
+.editor-articulo,
+.editor-evento {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -23,12 +24,14 @@
 
 .barra-estado .estado-guardado { color: var(--azul); }
 .barra-estado .estado-error,
+.barra-estado .estado-rechazado,
 .barra-estado .estado-conflicto,
 .barra-estado .estado-sesion,
 .barra-estado .estado-bloqueado { color: var(--error); }
 
 .barra-estado a,
-.editor-articulo .enlace {
+.editor-articulo .enlace,
+.editor-evento .enlace {
   background: none;
   border: 0;
   padding: 6px 0;
@@ -74,6 +77,8 @@
 }
 
 .hoja input[type="text"],
+.hoja input[type="url"],
+.hoja input[type="datetime-local"],
 .hoja select,
 .hoja textarea {
   width: 100%;
@@ -118,6 +123,71 @@
 .hoja .campo-area { max-width: 360px; }
 
 .hoja .campo-evento select { max-width: 100%; }
+
+.hoja select:disabled {
+  color: var(--tinta);
+  background: var(--cielo-suave);
+  opacity: 1;
+}
+
+/* Editor de eventos: campos en dos columnas (inicio y fin, ciudad y lugar) */
+.hoja .fila-campos {
+  display: grid;
+  gap: 16px 20px;
+}
+
+@media (min-width: 600px) {
+  .hoja .fila-campos { grid-template-columns: 1fr 1fr; }
+  .hoja .fila-campos .fila-entera { grid-column: 1 / -1; }
+}
+
+.hoja .fila-campos .ayuda { margin-top: -8px; }
+
+.hoja .grupo-opciones {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hoja .opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.hoja .opcion {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--tinta);
+  cursor: pointer;
+}
+
+.hoja .opcion input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--enlace);
+}
+
+.hoja .error-campo {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--error-papel);
+}
+
+.hoja [aria-invalid="true"] { border-color: var(--error-papel); }
+
+.cuerpo-editor.cuerpo-evento { min-height: 220px; }
+
+.panel-revision .faltan { color: var(--texto); }
 
 .hoja a { color: var(--enlace); }
 
@@ -275,7 +345,8 @@
   pointer-events: none;
 }
 
-.editor-articulo .oculto {
+.editor-articulo .oculto,
+.editor-evento .oculto {
   position: absolute;
   width: 1px;
   height: 1px;

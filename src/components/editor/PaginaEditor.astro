@@ -1,18 +1,28 @@
 ---
+// Marco común de los editores: el editor (isla de React, de artículo o de
+// evento) va en el slot.
 import Base from "../../layouts/Base.astro";
-import EditorArticulo, { type DatosIniciales } from "./EditorArticulo";
 import type { EventoRevision } from "../../lib/flujo";
 
 interface Props {
   titulo: string;
-  datos: DatosIniciales;
+  /** Descripción de la página (metadatos). */
+  descripcion?: string;
+  /** Adónde lleva «Volver a la lista». */
+  volver?: string;
   /** Aviso opcional sobre la hoja (p. ej. «Borrador de …» para editores). */
   nota?: string;
   /** Historial de revisión (envíos, aprobaciones y devoluciones). */
   historial?: EventoRevision[];
 }
 
-const { titulo, datos, nota, historial = [] } = Astro.props;
+const {
+  titulo,
+  descripcion = "Editor de artículos de AstroCiencias Ecuador.",
+  volver = "/escribir",
+  nota,
+  historial = [],
+} = Astro.props;
 
 const VERBO: Record<EventoRevision["accion"], string> = {
   enviar: "lo envió a revisión",
@@ -24,14 +34,14 @@ const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Guayaquil" });
 ---
 
-<Base title={titulo} description="Editor de artículos de AstroCiencias Ecuador.">
+<Base title={titulo} description={descripcion}>
   <section class="contenedor marco">
     <div class="cabecera">
-      <a href="/escribir" class="volver">← Volver a la lista</a>
+      <a href={volver} class="volver">← Volver a la lista</a>
       <p class="etiqueta">{titulo}</p>
       {nota && <p class="nota">{nota}</p>}
     </div>
-    <EditorArticulo client:only="react" inicial={datos} />
+    <slot />
     {
       historial.length > 0 && (
         <details class="historial">

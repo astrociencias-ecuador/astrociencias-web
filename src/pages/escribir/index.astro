@@ -3,6 +3,8 @@ import { getCollection } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import { fechaCorta } from "../../lib/blog";
 import { listarBorradores } from "../../lib/borradores";
+import { equiposPermitidos, listarBorradoresEventos, nombresEquipos } from "../../lib/borradores-eventos";
+import { fechaMedia, hora, instante } from "../../lib/eventos";
 import { ETIQUETAS_ESTADO, ultimaDevolucion, type EstadoBorrador } from "../../lib/flujo";
 
 // Página privada: se genera en el servidor en cada visita.
@@ -11,6 +13,19 @@ export const prerender = false;
 
 const usuario = Astro.locals.usuario!;
 const esEditor = usuario.rol === "editor";
+// Eventos: editores (todos los equipos) y quien tenga rol de un equipo que existe.
+const equiposDelUsuario = await equiposPermitidos(usuario);
+const conEventos = equiposDelUsuario.length > 0;
+const nombreEquipo = await nombresEquipos();
+const equiposDesconocidos = usuario.equipos.filter((e) => !nombreEquipo.has(e));
+
+// Borradores de eventos (Netlify Blobs), ya filtrados por permiso.
+const eventos = conEventos ? await listarBorradoresEventos(usuario) : [];
+const inicioEvento = (local: string | null) => {
+  if (!local) return "—";
+  const d = instante(local);
+  return `${fechaMedia(d)} · ${hora(d)}`;
+};
 
 const autores = new Map(
   (await getCollection("autores")).map((a) => [a.id, a.data.nombre]),
@@ -86,13 +101,14 @@ const enRevision = delEditor.filter((b) => b.estado === "revision").length;
 const devueltos = delEditor.filter((b) => b.estado === "devuelto").length;
 
 const autorVinculado = usuario.autor ? autores.get(usuario.autor) : undefined;
+const ROL = { editor: "Editor", autor: "Autor" } as const;
 ---
 
 <Base title="Escribir" description="Zona privada del equipo editorial de ACE.">
   <section class="contenedor encabezado">
     <div class="titulo">
-      <p class="etiqueta">Zona privada · {esEditor ? "Editor" : "Autor"}</p>
-      <h1>{esEditor ? "Todos los artículos" : "Tus artículos"}</h1>
+      <p class="etiqueta">Zona privada · {ROL[usuario.rol]}</p>
+      <h1>Tu zona de escritura</h1>
       <p class="sesion">
         Has entrado como <strong>{usuario.nombre}</strong>
         {usuario.nombre !== usuario.correo && <span>({usuario.correo})</span>}
@@ -100,6 +116,13 @@ const autorVinculado = usuario.autor ? autores.get(usuario.autor) : undefined;
     </div>
     <div class="acciones">
       <a href="/escribir/nuevo" class="boton boton-principal">Nuevo artículo</a>
+      {
+        conEventos && (
+          <a href="/escribir/eventos/nuevo" class="boton boton-secundario">
+            Nuevo evento
+          </a>
+        )
+      }
       {
         esEditor && (
           <a href="/escribir/revision" class="boton boton-secundario">
@@ -111,7 +134,20 @@ const autorVinculado = usuario.autor ? autores.get(usuario.autor) : undefined;
     </div>
   </section>
 
-  <section class="contenedor cuerpo">
+  {
+    equiposDesconocidos.length > 0 && (
+      <section class="contenedor cuerpo">
+        <p class="aviso" role="status">
+          Tu cuenta tiene el rol de un equipo que no existe en la web
+          ({equiposDesconocidos.map((e) => `equipo:${e}`).join(", ")}). Pide a un editor que lo revise:
+          debe coincidir con el nombre de archivo del equipo en src/content/equipos.
+        </p>
+      </section>
+    )
+  }
+
+  <section class="contenedor cuerpo" aria-labelledby="titulo-articulos">
+    <h2 id="titulo-articulos">{esEditor ? "Todos los artículos" : "Mis artículos"}</h2>
     {
       !esEditor && !usuario.autor && (
         <p class="aviso" role="status">
@@ -186,6 +222,62 @@ const autorVinculado = usuario.autor ? autores.get(usuario.autor) : undefined;
       )
     }
   </section>
+
+  {
+    conEventos && (
+      <section class="contenedor cuerpo" id="eventos" aria-labelledby="titulo-eventos">
+        <h2 id="titulo-eventos">{esEditor ? "Todos los eventos" : "Mis eventos"}</h2>
+        <p class="nota-equipos">
+          {esEditor
+            ? "Como editor, puedes escribir eventos de cualquier equipo."
+            : `Eventos de ${equiposDelUsuario.length === 1 ? "tu equipo" : "tus equipos"}: ${equiposDelUsuario.map((e) => e.nombre).join(", ")}. Los ve y edita todo el equipo.`}
+        </p>
+        {eventos.length > 0 ? (
+          <>
+            <p class="resumen">
+              {eventos.length} {eventos.length === 1 ? "borrador" : "borradores"} de eventos
+            </p>
+            <div class="tabla">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Título</th>
+                    <th scope="col">Equipo</th>
+                    <th scope="col">Inicio (hora de Ecuador)</th>
+                    <th scope="col">Creado por</th>
+                    <th scope="col">Estado</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {eventos.map((ev) => (
+                    <tr>
+                      <td class="col-titulo">
+                        <a href={`/escribir/eventos/editar/${ev.id}`}>{ev.titulo || "Evento sin título"}</a>
+                      </td>
+                      <td>{nombreEquipo.get(ev.equipo) ?? ev.equipo}</td>
+                      <td class="col-fecha">{inicioEvento(ev.inicio)}</td>
+                      <td>{ev.propietario.nombre}</td>
+                      <td>
+                        <span class:list={["estado", ev.estado]}>{ETIQUETAS_ESTADO[ev.estado]}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p class="leyenda">
+              <strong>En edición</strong>: borradores de eventos. Por ahora no se pueden enviar a revisión ni
+              publicar desde aquí.
+            </p>
+          </>
+        ) : (
+          <p class="vacio">
+            Todavía no hay borradores de eventos. <a href="/escribir/eventos/nuevo">Empieza uno nuevo</a>.
+          </p>
+        )}
+      </section>
+    )
+  }
 </Base>
 
 <style>
@@ -222,6 +314,15 @@ const autorVinculado = usuario.autor ? autores.get(usuario.autor) : undefined;
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
+  }
+
+  h2 {
+    font-size: clamp(24px, 3vw, 28px);
+    font-weight: 600;
+  }
+
+  .nota-equipos {
+    color: var(--texto-suave);
   }
 
   .cuerpo {

@@ -1,0 +1,36 @@
+---
+import PaginaEditor from "../../../components/editor/PaginaEditor.astro";
+import EditorEvento from "../../../components/editor/EditorEvento";
+import { equipoFijo, equiposPermitidos, formularioDe } from "../../../lib/borradores-eventos";
+
+// El borrador se crea en el servidor con el primer cambio (no al abrir la
+// página), como en los artículos.
+export const prerender = false;
+
+const usuario = Astro.locals.usuario!;
+// Editores: cualquier equipo. Roles «equipo:<slug>»: solo los suyos. El resto no escribe eventos.
+const equipos = await equiposPermitidos(usuario);
+if (equipos.length === 0) return Astro.redirect("/escribir", 302);
+
+// Con rol de equipo, su equipo ya elegido (y fijo si solo tiene uno). Un editor
+// lo elige (aparece elegido el suyo, si además tiene un rol de equipo).
+const inicial =
+  usuario.rol === "editor" ? (equipos.find((e) => usuario.equipos.includes(e.id))?.id ?? "") : equipos[0].id;
+const campos = formularioDe(null, inicial);
+---
+
+<PaginaEditor titulo="Nuevo evento" descripcion="Editor de eventos de AstroCiencias Ecuador." volver="/escribir#eventos">
+  <EditorEvento
+    client:only="react"
+    inicial={{
+      id: null,
+      version: null,
+      actualizado: null,
+      editable: true,
+      campos,
+      descripcion: "",
+      equipos,
+      equipoFijo: equipoFijo(usuario, equipos),
+    }}
+  />
+</PaginaEditor>

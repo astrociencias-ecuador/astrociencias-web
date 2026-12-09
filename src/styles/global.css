@@ -15,6 +15,7 @@
   --azul-hover: #8ccbec;
   --dorado: #c6b99b;          /* detalles y etiquetas */
   --error: #f2b8a2;           /* mensajes de error sobre fondo oscuro */
+  --error-papel: #a5281b;     /* mensajes de error sobre blanco (editor) */
 
   /* Áreas (src/content/areas.ts): fondo de las tarjetas del blog sin imagen,
      siempre con texto --texto encima. */

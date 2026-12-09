@@ -14,9 +14,14 @@ export function esImagenDelBorrador(src: string | undefined | null, borradorId: 
   return !!m && m[1] === borradorId;
 }
 
-export function limpiarHtml(html: string, borradorId: string): string {
+/**
+ * `imagenes: false` (descripción de los eventos, como en Keystatic): se quitan
+ * todas las imágenes, también las del propio borrador.
+ */
+export function limpiarHtml(html: string, borradorId: string, { imagenes = true } = {}): string {
+  const etiquetas = ["p", "br", "h2", "h3", "strong", "em", "ul", "ol", "li", "a", "blockquote"];
   return sanitizeHtml(html, {
-    allowedTags: ["p", "br", "h2", "h3", "strong", "em", "ul", "ol", "li", "a", "blockquote", "img"],
+    allowedTags: imagenes ? [...etiquetas, "img"] : etiquetas,
     allowedAttributes: {
       a: ["href", "rel"],
       img: ["src", "alt"],

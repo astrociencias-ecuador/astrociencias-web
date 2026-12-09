@@ -3,17 +3,17 @@
 // El servidor vuelve a validar y limpiar todo lo que llega desde aquí,
 // y comprueba el rol en cada cambio de estado del flujo de revisión.
 
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
+import { useCallback, useRef, useState, type DragEvent } from "react";
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import Image from "@tiptap/extension-image";
 import FileHandler from "@tiptap/extension-file-handler";
 import { AREAS } from "../../content/areas";
 import type { OpcionEvento } from "../../lib/cronicas";
 import type { DatosFirma } from "../../lib/firma";
 import { ETIQUETAS_ESTADO, type Accion, type EstadoBorrador } from "../../lib/flujo";
-import { MAX_BYTES_IMAGEN, TIPOS_IMAGEN } from "../../lib/imagenes";
 import { LIMITES } from "../../lib/limites";
+import { BarraHerramientas, kitTexto } from "./BarraHerramientas";
+import { BarraEstado, MB, TIPOS_ACEPTADOS, useGuardadoAutomatico } from "./guardado";
 import "./editor.css";
 
 export interface DatosIniciales {
@@ -28,6 +28,10 @@ export interface DatosIniciales {
   evento: string | null;
   /** Eventos que se pueden elegir, del más reciente al más antiguo. */
   eventos: OpcionEvento[];
+  /** Equipos relacionados (ids). En uno nuevo, los de los roles «equipo:<slug>» de quien lo crea. */
+  equipos: string[];
+  /** Equipos que se pueden elegir, en el orden de /equipos. */
+  opcionesEquipos: { id: string; nombre: string }[];
   contenido: string;
   actualizado: string | null;
   /** Estado en el flujo de revisión. */
@@ -53,26 +57,9 @@ interface Campos {
   imagen: string | null;
   imagenAlt: string;
   evento: string;
+  equipos: string[];
 }
 
-type Estado =
-  | "sin-cambios"
-  | "pendiente"
-  | "guardando"
-  | "guardado"
-  | "error"
-  | "conflicto"
-  | "sesion"
-  | "solo-lectura"
-  | "bloqueado";
-
-const ESPERA_GUARDADO_MS = 1500;
-const REINTENTO_MS = 10_000;
-const TIPOS_ACEPTADOS = Object.keys(TIPOS_IMAGEN);
-const MB = (MAX_BYTES_IMAGEN / 1024 / 1024).toFixed(0);
-
-const hora = (iso: string) =>
-  new Date(iso).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" });
 const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" });
 
@@ -84,197 +71,48 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
     imagen: inicial.imagen,
     imagenAlt: inicial.imagenAlt,
     evento: inicial.evento ?? "",
+    equipos: inicial.equipos,
   });
   const editable = inicial.editable;
-  const [estado, setEstado] = useState<Estado>(
-    !editable ? "solo-lectura" : inicial.actualizado ? "guardado" : "sin-cambios",
-  );
-  const [ultimoGuardado, setUltimoGuardado] = useState(inicial.actualizado);
-  const [aviso, setAviso] = useState("");
-  const [subiendo, setSubiendo] = useState(0);
-
-  // Referencias para que el guardado use siempre los datos más recientes.
-  const idRef = useRef(inicial.id);
-  const versionRef = useRef(inicial.version);
   const camposRef = useRef(campos);
   const editorRef = useRef<Editor | null>(null);
-  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const guardando = useRef(false);
-  const otraVez = useRef(false);
-  const bloqueado = useRef(!editable);
-  const creando = useRef<Promise<string> | null>(null);
-  /** Guardado en marcha (para esperar a que termine antes de cambiar de estado). */
-  const enCurso = useRef<Promise<void> | null>(null);
-  /** Hay cambios que todavía no ha confirmado el servidor. */
-  const sucio = useRef(false);
 
-  /** Crea el borrador en el servidor la primera vez que hace falta. */
-  const asegurarId = useCallback(async (): Promise<string> => {
-    if (idRef.current) return idRef.current;
-    creando.current ??= (async () => {
-      const r = await fetch("/api/borradores", { method: "POST" });
-      if (r.status === 401) throw new Error("sesion");
-      if (!r.ok) throw new Error("crear");
-      const { id, version } = (await r.json()) as { id: string; version: string };
-      idRef.current = id;
-      versionRef.current = version;
-      history.replaceState(null, "", `/escribir/editar/${id}`);
-      return id;
-    })();
-    try {
-      return await creando.current;
-    } finally {
-      creando.current = null;
-    }
-  }, []);
-
-  const guardar = useCallback((): Promise<void> => {
-    if (bloqueado.current) return Promise.resolve();
-    if (guardando.current) {
-      otraVez.current = true;
-      return enCurso.current ?? Promise.resolve();
-    }
-    if (temporizador.current) clearTimeout(temporizador.current);
-    guardando.current = true;
-    setEstado("guardando");
-
-    enCurso.current = (async () => {
-      try {
-        const id = await asegurarId();
-        // Lo que se envía ahora; si se cambia algo durante el envío, vuelve a quedar sucio.
-        sucio.current = false;
-        const r = await fetch(`/api/borradores/${id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            version: versionRef.current,
-            ...camposRef.current,
-            area: camposRef.current.area || null,
-            evento: camposRef.current.evento || null,
-            contenido: editorRef.current?.getHTML() ?? "",
-          }),
-        });
-
-        if (r.ok) {
-          const { version, actualizado } = (await r.json()) as { version: string; actualizado: string };
-          versionRef.current = version;
-          setUltimoGuardado(actualizado);
-          setEstado(otraVez.current ? "pendiente" : "guardado");
-          setAviso("");
-          return;
-        }
-        sucio.current = true;
-        if (r.status === 409) {
-          bloqueado.current = true;
-          setEstado("conflicto");
-        } else if (r.status === 401) {
-          bloqueado.current = true;
-          setEstado("sesion");
-        } else if (r.status === 403) {
-          // El borrador ha cambiado de estado (p. ej. lo han enviado a revisión en otra pestaña).
-          bloqueado.current = true;
-          setEstado("bloqueado");
-        } else if (r.status === 413) {
-          setEstado("error");
-          setAviso("El texto es demasiado largo para guardarlo. Divide el artículo o quita contenido.");
-        } else {
-          throw new Error(String(r.status));
-        }
-      } catch (e) {
-        sucio.current = true;
-        if ((e as Error).message === "sesion") {
-          bloqueado.current = true;
-          setEstado("sesion");
-        } else {
-          setEstado("error");
-          temporizador.current = setTimeout(() => void guardar(), REINTENTO_MS);
-        }
-      } finally {
-        guardando.current = false;
-        enCurso.current = null;
-        if (otraVez.current && !bloqueado.current) {
-          otraVez.current = false;
-          void guardar();
-        }
-      }
-    })();
-    return enCurso.current;
-  }, [asegurarId]);
-
-  /** Guarda ya lo pendiente y espera. Devuelve false si queda algo sin guardar. */
-  const guardarTodo = useCallback(async (): Promise<boolean> => {
-    if (temporizador.current) clearTimeout(temporizador.current);
-    for (let i = 0; i < 5; i++) {
-      if (enCurso.current) {
-        await enCurso.current;
-      } else if (sucio.current && !bloqueado.current) {
-        await guardar();
-      } else {
-        break;
-      }
-    }
-    return !sucio.current && !enCurso.current;
-  }, [guardar]);
-
-  /** Programa un guardado poco después del último cambio. */
-  const programar = useCallback(() => {
-    if (bloqueado.current) return;
-    sucio.current = true;
-    setEstado("pendiente");
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = setTimeout(() => void guardar(), ESPERA_GUARDADO_MS);
-  }, [guardar]);
+  const {
+    estado,
+    setEstado,
+    ultimoGuardado,
+    motivoEspera,
+    aviso,
+    setAviso,
+    subiendo,
+    programar,
+    guardarTodo,
+    subirImagen,
+    idRef,
+    versionRef,
+    bloqueado,
+  } = useGuardadoAutomatico({
+    id: inicial.id,
+    version: inicial.version,
+    actualizado: inicial.actualizado,
+    editable,
+    api: "/api/borradores",
+    rutaEditar: (id) => `/escribir/editar/${id}`,
+    datos: () => ({
+      ...camposRef.current,
+      area: camposRef.current.area || null,
+      evento: camposRef.current.evento || null,
+      contenido: editorRef.current?.getHTML() ?? "",
+    }),
+    alRechazar: (r) =>
+      r.status === 413 ? "El texto es demasiado largo para guardarlo. Divide el artículo o quita contenido." : null,
+  });
 
   const cambiar = <K extends keyof Campos>(campo: K, valor: Campos[K]) => {
     camposRef.current = { ...camposRef.current, [campo]: valor };
     setCampos(camposRef.current);
     programar();
   };
-
-  /** Sube una imagen al borrador y devuelve su URL. */
-  const subirImagen = useCallback(
-    async (archivo: File): Promise<string | null> => {
-      if (!TIPOS_ACEPTADOS.includes(archivo.type)) {
-        setAviso(`«${archivo.name}» no es una imagen admitida. Usa JPG, PNG, WebP o GIF.`);
-        return null;
-      }
-      if (archivo.size > MAX_BYTES_IMAGEN) {
-        setAviso(`«${archivo.name}» pesa más de ${MB} MB. Redúcela antes de subirla.`);
-        return null;
-      }
-      setSubiendo((n) => n + 1);
-      try {
-        const id = await asegurarId();
-        const r = await fetch(`/api/borradores/${id}/imagenes`, {
-          method: "POST",
-          headers: { "Content-Type": archivo.type },
-          body: archivo,
-        });
-        if (r.ok) {
-          setAviso("");
-          return ((await r.json()) as { url: string }).url;
-        }
-        setAviso(
-          r.status === 415
-            ? `«${archivo.name}» no es una imagen válida.`
-            : r.status === 413
-              ? `«${archivo.name}» pesa más de ${MB} MB.`
-              : r.status === 401
-                ? "Tu sesión ha caducado. Vuelve a entrar para subir imágenes."
-                : r.status === 403
-                  ? "Este borrador ya no se puede editar en su estado actual."
-                  : `No se pudo subir «${archivo.name}». Inténtalo de nuevo.`,
-        );
-        return null;
-      } catch {
-        setAviso(`No se pudo subir «${archivo.name}». Comprueba la conexión.`);
-        return null;
-      } finally {
-        setSubiendo((n) => n - 1);
-      }
-    },
-    [asegurarId],
-  );
 
   const insertarImagenes = useCallback(
     async (editor: Editor, archivos: File[], posicion?: number) => {
@@ -294,20 +132,7 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
     editable,
     content: inicial.contenido,
     extensions: [
-      StarterKit.configure({
-        heading: { levels: [2, 3] },
-        code: false,
-        codeBlock: false,
-        strike: false,
-        underline: false,
-        horizontalRule: false,
-        link: {
-          openOnClick: false,
-          autolink: true,
-          defaultProtocol: "https",
-          HTMLAttributes: { rel: "noopener noreferrer nofollow", target: null },
-        },
-      }),
+      kitTexto(),
       Image.configure({ inline: false, allowBase64: false }),
       FileHandler.configure({
         consumePasteEvent: true,
@@ -323,15 +148,6 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
     onUpdate: () => programar(),
   });
   editorRef.current = editor;
-
-  // Avisa al salir con cambios sin guardar.
-  useEffect(() => {
-    const alSalir = (e: BeforeUnloadEvent) => {
-      if (estado === "pendiente" || estado === "guardando" || subiendo > 0) e.preventDefault();
-    };
-    window.addEventListener("beforeunload", alSalir);
-    return () => window.removeEventListener("beforeunload", alSalir);
-  }, [estado, subiendo]);
 
   // Cambios de estado del flujo de revisión
   const [procesando, setProcesando] = useState(false);
@@ -402,18 +218,7 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
 
   return (
     <div className="editor-articulo">
-      <div className="barra-estado" role="status" aria-live="polite">
-        <span className={`estado estado-${estado}`}>{textoEstado(estado, ultimoGuardado)}</span>
-        {subiendo > 0 && <span className="estado">Subiendo imagen…</span>}
-        {estado === "conflicto" && (
-          <button type="button" className="enlace" onClick={() => location.reload()}>
-            Recargar
-          </button>
-        )}
-        {estado === "sesion" && (
-          <a href={`/escribir/entrar?volver=${encodeURIComponent(location.pathname)}`}>Volver a entrar</a>
-        )}
-      </div>
+      <BarraEstado estado={estado} ultimoGuardado={ultimoGuardado} motivoEspera={motivoEspera} subiendo={subiendo} />
       <PanelRevision
         estado={inicial.estadoRevision}
         editable={editable}
@@ -494,6 +299,34 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
           </span>
         </div>
 
+        {inicial.opcionesEquipos.length > 0 && (
+          <fieldset className="grupo-opciones">
+            <legend>Equipos (opcional)</legend>
+            <div className="opciones" id="ed-equipos">
+              {inicial.opcionesEquipos.map((e) => (
+                <label key={e.id} className="opcion">
+                  <input
+                    type="checkbox"
+                    value={e.id}
+                    checked={campos.equipos.includes(e.id)}
+                    disabled={!editable}
+                    onChange={(ev) =>
+                      cambiar(
+                        "equipos",
+                        ev.target.checked
+                          ? inicial.opcionesEquipos.map((o) => o.id).filter((id) => id === e.id || campos.equipos.includes(id))
+                          : campos.equipos.filter((id) => id !== e.id),
+                      )
+                    }
+                  />
+                  {e.nombre}
+                </label>
+              ))}
+            </div>
+            <span className="ayuda">El artículo aparecerá en la página de cada equipo que marques.</span>
+          </fieldset>
+        )}
+
         <fieldset className="destacada-editor">
           <legend>Imagen destacada</legend>
           {campos.imagen ? (
@@ -556,29 +389,6 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
       </div>
     </div>
   );
-}
-
-function textoEstado(estado: Estado, ultimo: string | null): string {
-  switch (estado) {
-    case "sin-cambios":
-      return "Empieza a escribir: se guardará solo.";
-    case "pendiente":
-      return "Cambios sin guardar…";
-    case "guardando":
-      return "Guardando…";
-    case "guardado":
-      return ultimo ? `Guardado a las ${hora(ultimo)}` : "Guardado";
-    case "error":
-      return "No se pudo guardar. Se reintentará en unos segundos.";
-    case "conflicto":
-      return "Alguien ha guardado otra versión de este borrador. Recarga para ver la última; tus cambios desde entonces no se han guardado.";
-    case "sesion":
-      return "Tu sesión ha caducado. Los últimos cambios no se han guardado.";
-    case "solo-lectura":
-      return "Solo lectura: en este estado no puedes editar el borrador.";
-    case "bloqueado":
-      return "El borrador ha cambiado de estado y ya no puedes editarlo. Recarga la página; tus últimos cambios no se han guardado.";
-  }
 }
 
 /** Por qué no se puede publicar sin ficha y qué tiene que hacer un editor. */
@@ -833,103 +643,5 @@ function PanelRevision({
         </form>
       )}
     </section>
-  );
-}
-
-function BarraHerramientas({
-  editor,
-  subirImagen,
-}: {
-  editor: Editor;
-  subirImagen: (editor: Editor, archivos: File[]) => Promise<void>;
-}) {
-  const activo = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      h2: e.isActive("heading", { level: 2 }),
-      h3: e.isActive("heading", { level: 3 }),
-      negrita: e.isActive("bold"),
-      cursiva: e.isActive("italic"),
-      vinetas: e.isActive("bulletList"),
-      numerada: e.isActive("orderedList"),
-      cita: e.isActive("blockquote"),
-      enlace: e.isActive("link"),
-      imagen: e.isActive("image"),
-    }),
-  });
-  const entradaImagen = useRef<HTMLInputElement>(null);
-
-  const enlace = () => {
-    const previo = editor.getAttributes("link").href as string | undefined;
-    const url = window.prompt("Dirección del enlace (déjala vacía para quitarlo):", previo ?? "https://");
-    if (url === null) return;
-    const limpia = url.trim();
-    if (!limpia) {
-      editor.chain().focus().extendMarkRange("link").unsetLink().run();
-      return;
-    }
-    if (!/^(https?:\/\/|mailto:)/i.test(limpia)) {
-      window.alert("El enlace debe empezar por https://, http:// o mailto:");
-      return;
-    }
-    editor.chain().focus().extendMarkRange("link").setLink({ href: limpia }).run();
-  };
-
-  const textoAlternativo = () => {
-    const previo = (editor.getAttributes("image").alt as string | undefined) ?? "";
-    const alt = window.prompt("Texto alternativo de la imagen:", previo);
-    if (alt === null) return;
-    editor.chain().focus().updateAttributes("image", { alt: alt.slice(0, LIMITES.imagenAlt) }).run();
-  };
-
-  const botones: { texto: string; titulo: string; activo?: boolean; accion: () => void }[] = [
-    { texto: "T2", titulo: "Título de sección", activo: activo.h2, accion: () => editor.chain().focus().toggleHeading({ level: 2 }).run() },
-    { texto: "T3", titulo: "Subtítulo", activo: activo.h3, accion: () => editor.chain().focus().toggleHeading({ level: 3 }).run() },
-    { texto: "N", titulo: "Negrita", activo: activo.negrita, accion: () => editor.chain().focus().toggleBold().run() },
-    { texto: "C", titulo: "Cursiva", activo: activo.cursiva, accion: () => editor.chain().focus().toggleItalic().run() },
-    { texto: "• Lista", titulo: "Lista con viñetas", activo: activo.vinetas, accion: () => editor.chain().focus().toggleBulletList().run() },
-    { texto: "1. Lista", titulo: "Lista numerada", activo: activo.numerada, accion: () => editor.chain().focus().toggleOrderedList().run() },
-    { texto: "“ Cita", titulo: "Cita o aviso destacado", activo: activo.cita, accion: () => editor.chain().focus().toggleBlockquote().run() },
-    { texto: "Enlace", titulo: "Añadir o quitar enlace", activo: activo.enlace, accion: enlace },
-  ];
-
-  return (
-    <div className="herramientas" role="toolbar" aria-label="Formato del texto">
-      {botones.map((b) => (
-        <button
-          key={b.titulo}
-          type="button"
-          title={b.titulo}
-          aria-label={b.titulo}
-          aria-pressed={b.activo}
-          className={b.activo ? "activo" : undefined}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={b.accion}
-        >
-          {b.texto}
-        </button>
-      ))}
-      <button type="button" title="Insertar imagen" aria-label="Insertar imagen" onClick={() => entradaImagen.current?.click()}>
-        Imagen
-      </button>
-      <input
-        ref={entradaImagen}
-        type="file"
-        className="oculto"
-        tabIndex={-1}
-        aria-hidden="true"
-        accept={TIPOS_ACEPTADOS.join(",")}
-        multiple
-        onChange={(e) => {
-          void subirImagen(editor, Array.from(e.target.files ?? []));
-          e.target.value = "";
-        }}
-      />
-      {activo.imagen && (
-        <button type="button" title="Texto alternativo de la imagen" aria-label="Texto alternativo de la imagen" onClick={textoAlternativo}>
-          Texto alt.
-        </button>
-      )}
-    </div>
   );
 }

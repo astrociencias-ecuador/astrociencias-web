@@ -21,6 +21,13 @@ export const USUARIOS = {
     user_metadata: { full_name: "Editora E2E" },
     app_metadata: { roles: ["editor"] },
   },
+  // Solo rol de equipo: eventos del equipo Norte y artículos como un autor (sin ficha).
+  "token-equipo-norte": {
+    id: "e2e-equipo-norte",
+    email: "norte@example.com",
+    user_metadata: { full_name: "Equipo Norte E2E" },
+    app_metadata: { roles: ["equipo:norte"] },
+  },
   // Autor cuyo rol apunta a una ficha que no existe en src/content/autores.
   "token-autor-ficha-mala": {
     id: "e2e-autor-ficha-mala",
