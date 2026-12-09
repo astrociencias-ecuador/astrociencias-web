@@ -19,7 +19,8 @@ const conEventos = equiposDelUsuario.length > 0;
 const nombreEquipo = await nombresEquipos();
 const equiposDesconocidos = usuario.equipos.filter((e) => !nombreEquipo.has(e));
 
-// Borradores de eventos (Netlify Blobs), ya filtrados por permiso.
+// Borradores de eventos (Netlify Blobs), ya filtrados por permiso. Los
+// publicados se quedan en la lista: desde ellos se actualiza el evento.
 const eventos = conEventos ? await listarBorradoresEventos(usuario) : [];
 const inicioEvento = (local: string | null) => {
   if (!local) return "—";
@@ -59,6 +60,14 @@ interface Fila {
   comentario: { texto: string; por: string } | null;
 }
 
+/** Extracto del comentario de la última devolución, si está devuelto (el completo se ve en el editor). */
+function comentarioDe(b: { estado: EstadoBorrador; historial: Parameters<typeof ultimaDevolucion>[0] }) {
+  const d = b.estado === "devuelto" ? ultimaDevolucion(b.historial) : null;
+  if (!d?.comentario) return null;
+  const texto = d.comentario.length > 280 ? `${d.comentario.slice(0, 280).trimEnd()}…` : d.comentario;
+  return { texto, por: d.por.nombre };
+}
+
 const filas: Fila[] = [
   ...delEditor.map((b) => ({
     clave: `e-${b.id}`,
@@ -71,13 +80,7 @@ const filas: Fila[] = [
     area: b.area ?? "—",
     fecha: new Date(b.actualizado),
     estado: b.estado as Estado,
-    comentario: (() => {
-      const d = b.estado === "devuelto" ? ultimaDevolucion(b.historial) : null;
-      if (!d?.comentario) return null;
-      // En la lista, un extracto; el comentario completo se ve en el editor.
-      const texto = d.comentario.length > 280 ? `${d.comentario.slice(0, 280).trimEnd()}…` : d.comentario;
-      return { texto, por: d.por.nombre };
-    })(),
+    comentario: comentarioDe(b),
   })),
   ...delRepositorio.map((a) => ({
     clave: `r-${a.id}`,
@@ -98,6 +101,7 @@ const ETIQUETAS: Record<Estado, string> = {
 };
 
 const enRevision = delEditor.filter((b) => b.estado === "revision").length;
+const eventosEnRevision = eventos.filter((b) => b.estado === "revision").length;
 const devueltos = delEditor.filter((b) => b.estado === "devuelto").length;
 
 const autorVinculado = usuario.autor ? autores.get(usuario.autor) : undefined;
@@ -126,7 +130,7 @@ const ROL = { editor: "Editor", autor: "Autor" } as const;
       {
         esEditor && (
           <a href="/escribir/revision" class="boton boton-secundario">
-            Revisión{enRevision > 0 && ` (${enRevision})`}
+            Revisión{enRevision + eventosEnRevision > 0 && ` (${enRevision + eventosEnRevision})`}
           </a>
         )
       }
@@ -249,10 +253,16 @@ const ROL = { editor: "Editor", autor: "Autor" } as const;
                   </tr>
                 </thead>
                 <tbody>
-                  {eventos.map((ev) => (
+                  {eventos.map((ev) => ({ ev, comentario: comentarioDe(ev) })).map(({ ev, comentario }) => (
                     <tr>
                       <td class="col-titulo">
                         <a href={`/escribir/eventos/editar/${ev.id}`}>{ev.titulo || "Evento sin título"}</a>
+                        {ev.publicacion && ev.estado !== "publicado" && <span class="marca">Actualización</span>}
+                        {comentario && (
+                          <p class="comentario">
+                            <span>Comentario de {comentario.por}:</span> {comentario.texto}
+                          </p>
+                        )}
                       </td>
                       <td>{nombreEquipo.get(ev.equipo) ?? ev.equipo}</td>
                       <td class="col-fecha">{inicioEvento(ev.inicio)}</td>
@@ -266,8 +276,12 @@ const ROL = { editor: "Editor", autor: "Autor" } as const;
               </table>
             </div>
             <p class="leyenda">
-              <strong>En edición</strong>: borradores de eventos. Por ahora no se pueden enviar a revisión ni
-              publicar desde aquí.
+              <strong>En edición</strong>: el equipo lo está preparando.
+              <strong>En revisión</strong>: enviado; solo los editores pueden cambiarlo.
+              <strong>Devuelto</strong>: el equipo debe hacer cambios y volver a enviarlo.
+              <strong>Aprobado</strong>: listo para publicar.
+              <strong>Publicado</strong>: ya está en la web; ábrelo y pulsa «Actualizar el evento» para
+              cambiarlo (p. ej. añadir la grabación).
             </p>
           </>
         ) : (
@@ -421,6 +435,16 @@ const ROL = { editor: "Editor", autor: "Autor" } as const;
 
   .devuelto {
     color: var(--error);
+  }
+
+  .marca {
+    margin-left: 8px;
+    font-family: var(--font-texto);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--dorado);
   }
 
   .comentario {

@@ -2,7 +2,10 @@
 import { getCollection } from "astro:content";
 import Base from "../../layouts/Base.astro";
 import { fechaCorta } from "../../lib/blog";
-import { listarBorradores, type Borrador } from "../../lib/borradores";
+import { listarBorradores } from "../../lib/borradores";
+import { listarBorradoresEventos, nombresEquipos } from "../../lib/borradores-eventos";
+import { fechaMedia, hora, instante } from "../../lib/eventos";
+import type { EventoRevision } from "../../lib/flujo";
 
 // Cola de revisión: solo para editores. El middleware ya ha comprobado la sesión.
 export const prerender = false;
@@ -12,23 +15,35 @@ if (usuario.rol !== "editor") return Astro.redirect("/escribir", 302);
 
 const autores = new Map((await getCollection("autores")).map((a) => [a.id, a.data.nombre]));
 const borradores = await listarBorradores(usuario);
+const borradoresEventos = await listarBorradoresEventos(usuario);
+const nombreEquipo = await nombresEquipos();
 
+type ConHistorial = { historial: EventoRevision[]; actualizado: string };
 /** Fecha del último envío a revisión (o de la última modificación si no la hay). */
-const enviado = (b: Borrador) =>
+const enviado = (b: ConHistorial) =>
   new Date(b.historial.findLast((e) => e.accion === "enviar")?.fecha ?? b.actualizado);
-/** ¿Se había devuelto antes? (es un reenvío) */
-const reenviado = (b: Borrador) => b.historial.some((e) => e.accion === "devolver");
+/** ¿Se había devuelto desde la última publicación? (es un reenvío) */
+const reenviado = (b: ConHistorial) => {
+  const desde = b.historial.findLastIndex((e) => e.accion === "publicar" || e.accion === "reabrir");
+  return b.historial.slice(desde + 1).some((e) => e.accion === "devolver");
+};
+const masAntiguoPrimero = (a: ConHistorial, b: ConHistorial) => enviado(a).getTime() - enviado(b).getTime();
+const masRecientePrimero = (a: ConHistorial, b: ConHistorial) => b.actualizado.localeCompare(a.actualizado);
 // Autor con el que se publicará: la ficha del rol «autor:<ficha>» de quien lo creó
 // (src/lib/firma.ts). Sin ficha válida no se puede publicar: se marca aquí.
-const autorDe = (b: Borrador) => (b.autor ? autores.get(b.autor) : undefined) ?? null;
+const autorDe = (b: { autor: string | null }) => (b.autor ? autores.get(b.autor) : undefined) ?? null;
 
 // Los más antiguos primero: llevan más tiempo esperando.
-const cola = borradores
-  .filter((b) => b.estado === "revision")
-  .sort((a, b) => enviado(a).getTime() - enviado(b).getTime());
-const aprobados = borradores
-  .filter((b) => b.estado === "aprobado")
-  .sort((a, b) => b.actualizado.localeCompare(a.actualizado));
+const cola = borradores.filter((b) => b.estado === "revision").sort(masAntiguoPrimero);
+const aprobados = borradores.filter((b) => b.estado === "aprobado").sort(masRecientePrimero);
+const colaEventos = borradoresEventos.filter((b) => b.estado === "revision").sort(masAntiguoPrimero);
+const eventosAprobados = borradoresEventos.filter((b) => b.estado === "aprobado").sort(masRecientePrimero);
+
+const inicioEvento = (local: string | null) => {
+  if (!local) return "—";
+  const d = instante(local);
+  return `${fechaMedia(d)} · ${hora(d)}`;
+};
 ---
 
 <Base title="Revisión" description="Cola de revisión del equipo editorial de ACE.">
@@ -37,13 +52,13 @@ const aprobados = borradores
     <p class="etiqueta">Zona privada · Editor</p>
     <h1>Cola de revisión</h1>
     <p class="intro">
-      Abre un borrador para leerlo y editarlo. Desde el editor puedes aprobarlo o devolverlo al autor
-      con un comentario.
+      Abre un borrador para leerlo y editarlo. Desde el editor puedes aprobarlo, devolverlo al autor (o al
+      equipo, si es un evento) con un comentario y publicarlo.
     </p>
   </section>
 
   <section class="contenedor cuerpo" aria-labelledby="t-cola">
-    <h2 id="t-cola">Pendientes <span class="cuenta">{cola.length}</span></h2>
+    <h2 id="t-cola">Artículos pendientes <span class="cuenta">{cola.length}</span></h2>
     {
       cola.length > 0 ? (
         <div class="tabla">
@@ -84,7 +99,7 @@ const aprobados = borradores
   </section>
 
   <section class="contenedor cuerpo" aria-labelledby="t-aprobados">
-    <h2 id="t-aprobados">Aprobados, listos para publicar <span class="cuenta">{aprobados.length}</span></h2>
+    <h2 id="t-aprobados">Artículos aprobados, listos para publicar <span class="cuenta">{aprobados.length}</span></h2>
     {
       aprobados.length > 0 ? (
         <ul class="lista">
@@ -104,6 +119,65 @@ const aprobados = borradores
         </ul>
       ) : (
         <p class="vacio">Todavía no hay borradores aprobados.</p>
+      )
+    }
+  </section>
+
+  <section class="contenedor cuerpo" id="eventos" aria-labelledby="t-cola-eventos">
+    <h2 id="t-cola-eventos">Eventos pendientes <span class="cuenta">{colaEventos.length}</span></h2>
+    {
+      colaEventos.length > 0 ? (
+        <div class="tabla">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Evento</th>
+                <th scope="col">Equipo</th>
+                <th scope="col">Inicio (hora de Ecuador)</th>
+                <th scope="col">Enviado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {colaEventos.map((b) => (
+                <tr>
+                  <td class="col-titulo">
+                    <a href={`/escribir/eventos/editar/${b.id}`}>{b.titulo || "Evento sin título"}</a>
+                    {b.publicacion && <span class="marca">Actualización</span>}
+                    {reenviado(b) && <span class="marca">Reenviado</span>}
+                  </td>
+                  <td>{nombreEquipo.get(b.equipo) ?? b.equipo}</td>
+                  <td class="col-fecha">{inicioEvento(b.inicio)}</td>
+                  <td class="col-fecha">{fechaCorta(enviado(b))}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p class="vacio">No hay eventos esperando revisión.</p>
+      )
+    }
+  </section>
+
+  <section class="contenedor cuerpo" aria-labelledby="t-eventos-aprobados">
+    <h2 id="t-eventos-aprobados">
+      Eventos aprobados, listos para publicar <span class="cuenta">{eventosAprobados.length}</span>
+    </h2>
+    {
+      eventosAprobados.length > 0 ? (
+        <ul class="lista">
+          {eventosAprobados.map((b) => (
+            <li>
+              <a href={`/escribir/eventos/editar/${b.id}`}>{b.titulo || "Evento sin título"}</a>
+              <span>
+                {nombreEquipo.get(b.equipo) ?? b.equipo}
+                {b.publicacion && " · actualización"} · {fechaCorta(new Date(b.actualizado))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="vacio">Todavía no hay eventos aprobados.</p>
       )
     }
   </section>

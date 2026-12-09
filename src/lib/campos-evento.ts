@@ -53,8 +53,11 @@ export interface CamposEvento {
   descripcion: string;
 }
 
-/** Obligatorios para completar el evento (los de la colección, más el equipo). */
-export const OBLIGATORIOS = ["titulo", "inicio", "area", "resumen"] as const;
+/**
+ * Obligatorios para enviarlo a revisión y publicarlo (los de la colección, más
+ * el equipo). Para guardar el borrador no hace falta ninguno salvo el equipo.
+ */
+export const OBLIGATORIOS = ["equipo", "titulo", "inicio", "area", "resumen"] as const;
 export type CampoObligatorio = (typeof OBLIGATORIOS)[number];
 
 export const NOMBRES_CAMPOS_EVENTO: Record<string, string> = {

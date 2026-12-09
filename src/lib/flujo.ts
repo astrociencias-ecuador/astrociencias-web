@@ -7,18 +7,25 @@
 //      └───────────── devuelto ◀──────────────────┘
 //                         └──enviar──▶ revision
 //
-//   aprobado ──publicar──▶ publicado (final: el .md ya está en GitHub)
+//   aprobado ──publicar──▶ publicado (el .md ya está en GitHub)
+//   publicado ──reabrir──▶ edicion   (solo eventos: para actualizar el evento
+//                                     publicado, p. ej. con la grabación)
 //
-// Quién puede qué (se comprueba siempre en el servidor):
-//   enviar   → solo quien creó el borrador, desde «edicion» o «devuelto».
+// Quién puede qué (se comprueba siempre en el servidor). «Responsable» es quien
+// creó el borrador (artículos) o cualquiera de su equipo (eventos):
+//   enviar   → solo responsables, desde «edicion» o «devuelto».
 //   aprobar  → solo editores, desde «revision».
 //   devolver → solo editores, desde «revision» o «aprobado», con comentario.
-//   publicar → solo editores, desde «aprobado» (src/lib/publicar.ts).
+//   publicar → solo editores, desde «aprobado» (src/lib/publicar.ts y
+//              src/lib/publicar-evento.ts).
+//   reabrir  → responsables y editores, desde «publicado», solo si el tipo de
+//              borrador lo admite (eventos).
 //   editar el contenido:
-//     «edicion» y «devuelto» → el propietario y los editores;
+//     «edicion» y «devuelto» → responsables y editores;
 //     «revision»             → solo editores;
 //     «aprobado»             → nadie (hay que devolverlo antes);
-//     «publicado»            → nadie (se cambia en el repositorio).
+//     «publicado»            → nadie (los artículos se cambian en el repositorio;
+//                               los eventos, reabriéndolos).
 //
 // Este módulo no depende de Blobs ni de Astro: solo reglas.
 
@@ -35,7 +42,7 @@ export const ETIQUETAS_ESTADO: Record<EstadoBorrador, string> = {
   publicado: "Publicado",
 };
 
-export const ACCIONES = ["enviar", "aprobar", "devolver", "publicar"] as const;
+export const ACCIONES = ["enviar", "aprobar", "devolver", "publicar", "reabrir"] as const;
 export type Accion = (typeof ACCIONES)[number];
 
 /**
@@ -43,7 +50,7 @@ export type Accion = (typeof ACCIONES)[number];
  * «publicar» no está: solo la aplica publicarBorrador, después de subir el
  * artículo a GitHub, para que nunca quede marcado como publicado sin estarlo.
  */
-export const ACCIONES_ESTADO = ["enviar", "aprobar", "devolver"] as const;
+export const ACCIONES_ESTADO = ["enviar", "aprobar", "devolver", "reabrir"] as const;
 export type AccionEstado = (typeof ACCIONES_ESTADO)[number];
 
 /** Una entrada del historial de revisión. */
@@ -66,6 +73,7 @@ const DESTINO: Record<Accion, EstadoBorrador> = {
   aprobar: "aprobado",
   devolver: "devuelto",
   publicar: "publicado",
+  reabrir: "edicion",
 };
 
 export const esAccionEstado = (valor: unknown): valor is AccionEstado =>
@@ -81,13 +89,32 @@ export function esPropietario(usuario: Usuario, borrador: BorradorFlujo): boolea
   return borrador.propietario.id === usuario.id;
 }
 
+/**
+ * Lo que cambia según el tipo de borrador. Por defecto (artículos), el
+ * responsable es quien lo creó y un borrador publicado no se reabre.
+ */
+export interface ContextoFlujo {
+  /** ¿Es responsable del borrador (lo envía y lo edita como su autor)? */
+  responsable: boolean;
+  /** ¿Se puede reabrir una vez publicado? (Solo eventos.) */
+  reabrible?: boolean;
+}
+
+const contextoArticulo = (usuario: Usuario, borrador: BorradorFlujo): ContextoFlujo => ({
+  responsable: esPropietario(usuario, borrador),
+});
+
 /** ¿Puede cambiar el título, el texto o las imágenes en el estado actual? */
-export function puedeEditar(usuario: Usuario, borrador: BorradorFlujo): boolean {
+export function puedeEditar(
+  usuario: Usuario,
+  borrador: BorradorFlujo,
+  ctx: ContextoFlujo = contextoArticulo(usuario, borrador),
+): boolean {
   const editor = usuario.rol === "editor";
   switch (borrador.estado) {
     case "edicion":
     case "devuelto":
-      return editor || esPropietario(usuario, borrador);
+      return editor || ctx.responsable;
     case "revision":
       return editor;
     case "aprobado":
@@ -97,26 +124,34 @@ export function puedeEditar(usuario: Usuario, borrador: BorradorFlujo): boolean 
 }
 
 /** ¿Puede aplicar esta acción al borrador en su estado actual? */
-export function puedeAplicar(usuario: Usuario, borrador: BorradorFlujo, accion: Accion): boolean {
+export function puedeAplicar(
+  usuario: Usuario,
+  borrador: BorradorFlujo,
+  accion: Accion,
+  ctx: ContextoFlujo = contextoArticulo(usuario, borrador),
+): boolean {
   const editor = usuario.rol === "editor";
   switch (accion) {
     case "enviar":
-      return (
-        esPropietario(usuario, borrador) &&
-        (borrador.estado === "edicion" || borrador.estado === "devuelto")
-      );
+      return ctx.responsable && (borrador.estado === "edicion" || borrador.estado === "devuelto");
     case "aprobar":
       return editor && borrador.estado === "revision";
     case "devolver":
       return editor && (borrador.estado === "revision" || borrador.estado === "aprobado");
     case "publicar":
       return editor && borrador.estado === "aprobado";
+    case "reabrir":
+      return !!ctx.reabrible && (editor || ctx.responsable) && borrador.estado === "publicado";
   }
 }
 
 /** Acciones disponibles para mostrar los botones (el servidor vuelve a comprobarlas). */
-export function accionesPermitidas(usuario: Usuario, borrador: BorradorFlujo): Accion[] {
-  return ACCIONES.filter((a) => puedeAplicar(usuario, borrador, a));
+export function accionesPermitidas(
+  usuario: Usuario,
+  borrador: BorradorFlujo,
+  ctx: ContextoFlujo = contextoArticulo(usuario, borrador),
+): Accion[] {
+  return ACCIONES.filter((a) => puedeAplicar(usuario, borrador, a, ctx));
 }
 
 export const estadoTras = (accion: Accion): EstadoBorrador => DESTINO[accion];

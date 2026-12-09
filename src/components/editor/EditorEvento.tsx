@@ -1,7 +1,9 @@
-// Editor de borradores de eventos (isla de React), fase 1: guardado automático
-// en /api/borradores-eventos, solo en «en edición» (sin revisión ni publicación).
-// Mismos campos que la colección «eventos», más el equipo. El servidor vuelve
-// a comprobar el equipo (según el rol), las fechas y los enlaces.
+// Editor de borradores de eventos (isla de React): guardado automático en
+// /api/borradores-eventos y el mismo flujo de revisión que los artículos
+// (enviar, devolver, aprobar, publicar y, si ya está publicado, reabrirlo para
+// actualizar el evento). Mismos campos que la colección «eventos», más el
+// equipo. El servidor vuelve a comprobar el rol, el equipo, el estado, las
+// fechas, los enlaces y los obligatorios.
 
 import { useRef, useState, type DragEvent } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
@@ -18,7 +20,9 @@ import {
   tieneLugar,
 } from "../../lib/campos-evento";
 import { BarraHerramientas, kitTexto } from "./BarraHerramientas";
+import type { Accion, EstadoBorrador } from "../../lib/flujo";
 import { BarraEstado, MB, TIPOS_ACEPTADOS, useGuardadoAutomatico } from "./guardado";
+import { mensajeComun, PanelRevision, useAccionesRevision, type Devolucion } from "./revision";
 import "./editor.css";
 
 export interface CamposFormulario {
@@ -49,6 +53,14 @@ export interface DatosEvento {
   equipos: { id: string; nombre: string }[];
   /** Un solo equipo posible: se muestra elegido y sin poder cambiarlo. */
   equipoFijo: boolean;
+  /** Estado en el flujo de revisión. */
+  estadoRevision: EstadoBorrador;
+  /** Acciones de revisión que el usuario puede aplicar (el servidor las vuelve a comprobar). */
+  acciones: Accion[];
+  /** Último comentario al devolverlo, si está devuelto. */
+  devolucion: Devolucion | null;
+  /** Dónde está publicado (también si se reabrió para actualizarlo). */
+  publicacion: { slug: string; urlCommit: string } | null;
 }
 
 const nombres = (campos: string[]) => campos.map((c) => NOMBRES_CAMPOS_EVENTO[c] ?? c).join(", ");
@@ -60,7 +72,21 @@ export default function EditorEvento({ inicial }: { inicial: DatosEvento }) {
   const camposRef = useRef(campos);
   const editorRef = useRef<Editor | null>(null);
 
-  const { estado, ultimoGuardado, motivoEspera, aviso, subiendo, programar, subirImagen } = useGuardadoAutomatico({
+  const {
+    estado,
+    setEstado,
+    ultimoGuardado,
+    motivoEspera,
+    aviso,
+    setAviso,
+    subiendo,
+    programar,
+    guardarTodo,
+    subirImagen,
+    idRef,
+    versionRef,
+    bloqueado,
+  } = useGuardadoAutomatico({
     id: inicial.id,
     version: inicial.version,
     actualizado: inicial.actualizado,
@@ -86,6 +112,18 @@ export default function EditorEvento({ inicial }: { inicial: DatosEvento }) {
       if (status === 413) return "La descripción es demasiado larga para guardarla.";
       return null;
     },
+  });
+
+  const { procesando, ejecutar } = useAccionesRevision({
+    api: "/api/borradores-eventos",
+    guardarTodo,
+    idRef,
+    versionRef,
+    bloqueado,
+    setAviso,
+    setEstado,
+    sinBorrador: "Elige el equipo y rellena el evento antes de enviarlo a revisión.",
+    mensaje: mensajeAccion,
   });
 
   const cambiar = <K extends keyof CamposFormulario>(campo: K, valor: CamposFormulario[K]) => {
@@ -154,6 +192,7 @@ export default function EditorEvento({ inicial }: { inicial: DatosEvento }) {
   const equipoActual = inicial.equipos.find((e) => e.id === campos.equipo);
   // Las mismas reglas que aplica el servidor (src/lib/campos-evento.ts), al momento.
   const faltan = camposQueFaltan({
+    equipo: campos.equipo,
     titulo: campos.titulo,
     inicio: campos.inicio || null,
     area: (campos.area || null) as Parameters<typeof camposQueFaltan>[0]["area"],
@@ -164,21 +203,50 @@ export default function EditorEvento({ inicial }: { inicial: DatosEvento }) {
     <div className="editor-evento">
       <BarraEstado estado={estado} ultimoGuardado={ultimoGuardado} motivoEspera={motivoEspera} subiendo={subiendo} />
 
-      <section className="panel-revision" aria-labelledby="evento-estado-titulo">
-        <div className="panel-revision-cabecera">
-          <h2 id="evento-estado-titulo">Estado</h2>
-          <span className="estado-revision estado-revision-edicion">En edición</span>
-        </div>
-        <p>
-          Los cambios se guardan solos. Por ahora los eventos quedan aquí como borradores: todavía no se pueden
-          enviar a revisión ni publicar.
+      <PanelRevision
+        estado={inicial.estadoRevision}
+        explicacion={explicacion(inicial.estadoRevision, editable, inicial.acciones)}
+        acciones={inicial.acciones}
+        devolucion={inicial.devolucion}
+        destinatario="equipo"
+        procesando={procesando}
+        ejecutar={ejecutar}
+        setAviso={setAviso}
+        antesDeEnviar={() => (faltan.length ? `Para enviarlo a revisión falta: ${nombres(faltan)}.` : null)}
+        publicacion={
+          inicial.publicacion && inicial.estadoRevision === "publicado"
+            ? { url: `/eventos/${inicial.publicacion.slug}`, urlCommit: inicial.publicacion.urlCommit }
+            : null
+        }
+        publicar={{
+          titulo: inicial.publicacion ? "Actualizar el evento publicado" : "Publicar en la web",
+          contenido: (
+            <p className="ayuda">
+              {inicial.publicacion
+                ? `Se cambiará el evento ya publicado (/eventos/${inicial.publicacion.slug}) con estos datos.`
+                : "Se subirá al repositorio como evento, con su portada, y Netlify lo pondrá en la web en unos minutos."}{" "}
+              Después solo se podrá cambiar aquí con «Actualizar el evento», que lo vuelve a pasar por revisión.
+            </p>
+          ),
+        }}
+      >
+        <p className="firma">
+          <span className="firma-etiqueta">Equipo</span>{" "}
+          <strong>{equipoActual?.nombre ?? "Sin elegir"}</strong>
         </p>
-        {faltan.length > 0 && (
-          <p className="faltan">
-            <span className="firma-etiqueta">Falta para completarlo</span> {nombres(faltan)}
+        {inicial.publicacion && inicial.estadoRevision !== "publicado" && (
+          <p className="firma">
+            <span className="firma-etiqueta">Actualiza</span>{" "}
+            <a href={`/eventos/${inicial.publicacion.slug}`}>el evento publicado</a>: al publicarlo de nuevo se
+            cambia ese mismo evento.
           </p>
         )}
-      </section>
+        {editable && faltan.length > 0 && (
+          <p className="faltan">
+            <span className="firma-etiqueta">Falta para enviarlo</span> {nombres(faltan)}
+          </p>
+        )}
+      </PanelRevision>
 
       {aviso && (
         <p className="aviso-editor" role="alert">
@@ -399,4 +467,34 @@ export default function EditorEvento({ inicial }: { inicial: DatosEvento }) {
       </div>
     </div>
   );
+}
+
+/** Mensaje para un cambio de estado o una publicación rechazados por el servidor. */
+function mensajeAccion(status: number, error: string | undefined, campos?: string[]): string {
+  if (error === "incompleto" && campos?.length) return `Falta por completar: ${nombres(campos)}.`;
+  if (error === "modificado-fuera") {
+    return (
+      "No se puede actualizar: alguien ha cambiado este evento en el repositorio (p. ej. en Keystatic) después de " +
+      "publicarlo desde aquí. Haz el cambio en Keystatic para no perder el suyo."
+    );
+  }
+  return mensajeComun(status, error, "el equipo");
+}
+
+const EXPLICACION: Record<EstadoBorrador, string> = {
+  edicion:
+    "Los cambios se guardan solos. Cuando esté completo, envíalo a revisión. Mientras lo revisan, nadie del equipo podrá editarlo.",
+  revision: "Los editores lo están revisando.",
+  aprobado: "Aprobado y listo para publicar.",
+  devuelto: "Los editores lo han devuelto con un comentario. Haz los cambios y vuelve a enviarlo.",
+  publicado: "Publicado: el evento ya está en el repositorio.",
+};
+
+function explicacion(estado: EstadoBorrador, editable: boolean, acciones: Accion[]): string {
+  let texto = EXPLICACION[estado];
+  if (estado === "revision") texto += editable ? " Puedes editarlo antes de aprobarlo o devolverlo." : " No se puede editar mientras tanto.";
+  if (estado === "publicado" && acciones.includes("reabrir")) {
+    texto += " Para cambiarlo (p. ej. añadir la grabación), pulsa «Actualizar el evento»: volverá a pasar por revisión.";
+  }
+  return texto;
 }

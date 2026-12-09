@@ -40,7 +40,7 @@ export type ResultadoPublicacion =
     };
 
 /** Dirección como la genera Keystatic: minúsculas, sin tildes y con guiones. */
-export function slugDe(titulo: string): string {
+export function slugDe(titulo: string, defecto = "articulo"): string {
   return (
     titulo
       .normalize("NFKD")
@@ -49,16 +49,16 @@ export function slugDe(titulo: string): string {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 80)
-      .replace(/-+$/, "") || "articulo"
+      .replace(/-+$/, "") || defecto
   );
 }
 
 /** Fecha de hoy en Ecuador continental (AAAA-MM-DD). */
-const hoyEnEcuador = () =>
+export const hoyEnEcuador = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "America/Guayaquil" }).format(new Date());
 
 /** Cadena YAML entre comillas dobles (JSON es YAML válido). */
-const yaml = (texto: string) => JSON.stringify(texto);
+export const yaml = (texto: string) => JSON.stringify(texto);
 
 /** Archivo de cada imagen del borrador que se usa en el artículo. */
 function imagenesUsadas(borrador: Borrador): string[] {

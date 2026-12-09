@@ -2,7 +2,9 @@
 import Base from "../../../../layouts/Base.astro";
 import PaginaEditor from "../../../../components/editor/PaginaEditor.astro";
 import EditorEvento from "../../../../components/editor/EditorEvento";
+import { ultimaDevolucion } from "../../../../lib/flujo";
 import {
+  accionesEvento,
   equipoFijo,
   equiposPermitidos,
   formularioDe,
@@ -22,6 +24,8 @@ const borrador = encontrado?.borrador;
 const equipos = await equiposPermitidos(usuario);
 const nota =
   borrador && borrador.propietario.id !== usuario.id ? `Borrador de ${borrador.propietario.nombre}` : undefined;
+// El comentario solo se muestra mientras está devuelto; el historial completo va aparte.
+const devolucion = borrador?.estado === "devuelto" ? ultimaDevolucion(borrador.historial) : null;
 ---
 
 {
@@ -31,6 +35,7 @@ const nota =
       descripcion="Editor de eventos de AstroCiencias Ecuador."
       volver="/escribir#eventos"
       nota={nota}
+      historial={borrador.historial}
     >
       <EditorEvento
         client:only="react"
@@ -38,11 +43,19 @@ const nota =
           id: borrador.id,
           version: encontrado.version,
           actualizado: borrador.actualizado,
-          editable: puedeEditarEvento(borrador),
+          editable: puedeEditarEvento(usuario, borrador),
           campos: formularioDe(borrador),
           descripcion: borrador.descripcion,
           equipos,
           equipoFijo: equipoFijo(usuario, equipos),
+          estadoRevision: borrador.estado,
+          acciones: accionesEvento(usuario, borrador),
+          devolucion: devolucion
+            ? { comentario: devolucion.comentario ?? "", por: devolucion.por.nombre, fecha: devolucion.fecha }
+            : null,
+          publicacion: borrador.publicacion
+            ? { slug: borrador.publicacion.slug, urlCommit: borrador.publicacion.urlCommit }
+            : null,
         }}
       />
     </PaginaEditor>

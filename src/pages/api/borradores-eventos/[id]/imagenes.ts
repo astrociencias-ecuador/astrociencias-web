@@ -11,6 +11,6 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
   const usuario = locals.usuario!;
   const actual = await leerBorradorEvento(usuario, params.id ?? "");
   if (!actual) return json({ error: "no-encontrado" }, 404);
-  if (!puedeEditarEvento(actual.borrador)) return json({ error: "bloqueado" }, 403);
+  if (!puedeEditarEvento(usuario, actual.borrador)) return json({ error: "bloqueado" }, 403);
   return recibirImagen(actual.borrador.id, request, usuario.id);
 };

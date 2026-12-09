@@ -29,6 +29,7 @@ const VERBO: Record<EventoRevision["accion"], string> = {
   aprobar: "lo aprobó",
   devolver: "lo devolvió",
   publicar: "lo publicó",
+  reabrir: "lo reabrió para actualizarlo",
 };
 const fechaHora = (iso: string) =>
   new Date(iso).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Guayaquil" });

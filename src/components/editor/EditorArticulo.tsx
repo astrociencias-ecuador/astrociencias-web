@@ -10,10 +10,11 @@ import FileHandler from "@tiptap/extension-file-handler";
 import { AREAS } from "../../content/areas";
 import type { OpcionEvento } from "../../lib/cronicas";
 import type { DatosFirma } from "../../lib/firma";
-import { ETIQUETAS_ESTADO, type Accion, type EstadoBorrador } from "../../lib/flujo";
+import type { Accion, EstadoBorrador } from "../../lib/flujo";
 import { LIMITES } from "../../lib/limites";
 import { BarraHerramientas, kitTexto } from "./BarraHerramientas";
 import { BarraEstado, MB, TIPOS_ACEPTADOS, useGuardadoAutomatico } from "./guardado";
+import { mensajeComun, PanelRevision, useAccionesRevision, type Devolucion } from "./revision";
 import "./editor.css";
 
 export interface DatosIniciales {
@@ -41,7 +42,7 @@ export interface DatosIniciales {
   /** Acciones de revisión que el usuario puede aplicar (el servidor las vuelve a comprobar). */
   acciones: Accion[];
   /** Último comentario al devolverlo, si está devuelto. */
-  devolucion: { comentario: string; por: string; fecha: string } | null;
+  devolucion: Devolucion | null;
   /** Nombre de quien creó el borrador (para explicar qué falta si no tiene ficha). */
   creador: string;
   /** Autor con el que se publica: la ficha del rol «autor:<ficha>» del creador (src/lib/firma.ts). */
@@ -59,9 +60,6 @@ interface Campos {
   evento: string;
   equipos: string[];
 }
-
-const fechaHora = (iso: string) =>
-  new Date(iso).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" });
 
 export default function EditorArticulo({ inicial }: { inicial: DatosIniciales }) {
   const [campos, setCampos] = useState<Campos>({
@@ -150,60 +148,17 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
   editorRef.current = editor;
 
   // Cambios de estado del flujo de revisión
-  const [procesando, setProcesando] = useState(false);
-  const ejecutar = async (
-    accion: Accion,
-    datos: { comentario?: string } = {},
-  ): Promise<boolean> => {
-    setProcesando(true);
-    setAviso("");
-    try {
-      if (!(await guardarTodo())) {
-        setAviso("Hay cambios sin guardar. Espera a que se guarden (o recarga la página) e inténtalo de nuevo.");
-        return false;
-      }
-      const id = idRef.current;
-      if (!id) {
-        setAviso("Escribe el título y el texto antes de enviarlo a revisión.");
-        return false;
-      }
-      // Publicar va por su propio endpoint: sube el artículo a GitHub antes de cambiar el estado.
-      const r =
-        accion === "publicar"
-          ? await fetch(`/api/borradores/${id}/publicar`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ version: versionRef.current }),
-            })
-          : await fetch(`/api/borradores/${id}/estado`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ accion, version: versionRef.current, comentario: datos.comentario }),
-            });
-      if (r.ok) {
-        // Quien envía o publica se queda viendo el borrador (ya en solo lectura);
-        // el editor que aprueba o devuelve vuelve a la cola.
-        if (accion === "enviar" || accion === "publicar") location.reload();
-        else location.assign("/escribir/revision");
-        return true;
-      }
-      const { error, campos } = (await r.json().catch(() => ({}))) as { error?: string; campos?: string[] };
-      setAviso(mensajeAccion(r.status, error, campos));
-      if (r.status === 409) {
-        bloqueado.current = true;
-        setEstado("conflicto");
-      } else if (r.status === 401) {
-        bloqueado.current = true;
-        setEstado("sesion");
-      }
-      return false;
-    } catch {
-      setAviso("No se ha podido completar la acción. Comprueba la conexión e inténtalo de nuevo.");
-      return false;
-    } finally {
-      setProcesando(false);
-    }
-  };
+  const { procesando, ejecutar } = useAccionesRevision({
+    api: "/api/borradores",
+    guardarTodo,
+    idRef,
+    versionRef,
+    bloqueado,
+    setAviso,
+    setEstado,
+    sinBorrador: "Escribe el título y el texto antes de enviarlo a revisión.",
+    mensaje: mensajeAccion,
+  });
 
   // Imagen destacada
   const elegirDestacada = async (archivo: File | undefined) => {
@@ -221,15 +176,45 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
       <BarraEstado estado={estado} ultimoGuardado={ultimoGuardado} motivoEspera={motivoEspera} subiendo={subiendo} />
       <PanelRevision
         estado={inicial.estadoRevision}
-        editable={editable}
+        explicacion={explicacion(inicial.estadoRevision, editable)}
         acciones={inicial.acciones}
         devolucion={inicial.devolucion}
-        creador={inicial.creador}
-        firma={inicial.firma}
-        publicacion={inicial.publicacion}
+        destinatario="autor"
         procesando={procesando}
         ejecutar={ejecutar}
-      />
+        setAviso={setAviso}
+        publicacion={
+          inicial.publicacion
+            ? { url: `/blog/${inicial.publicacion.slug}`, urlCommit: inicial.publicacion.urlCommit }
+            : null
+        }
+        publicar={{
+          titulo: "Publicar en el blog",
+          bloqueado: !!inicial.firma.problema,
+          contenido: inicial.firma.problema ? (
+            <p className="aviso-firma" role="alert">
+              {mensajeFirma(inicial.firma, inicial.creador)}
+            </p>
+          ) : (
+            <>
+              <p className="publicar-autor">
+                Se publicará firmado por <strong>{inicial.firma.nombre}</strong>.
+              </p>
+              <p className="ayuda">
+                La firma es la ficha de autor de quien creó el borrador y no se puede cambiar aquí. Se subirá al
+                repositorio como artículo del blog, con sus imágenes, y Netlify lo pondrá en la web en unos
+                minutos. Después ya no se podrá editar aquí.
+              </p>
+            </>
+          ),
+        }}
+      >
+        <p className={inicial.firma.problema ? "firma firma-sin-ficha" : "firma"}>
+          <span className="firma-etiqueta">Autor o autora</span>{" "}
+          {inicial.firma.nombre ? <strong>{inicial.firma.nombre}</strong> : <strong>Sin ficha de autor</strong>}
+          {inicial.firma.problema && ` (${inicial.creador})`}
+        </p>
+      </PanelRevision>
 
       {aviso && (
         <p className="aviso-editor" role="alert">
@@ -424,23 +409,7 @@ function mensajeAccion(status: number, error: string | undefined, campos?: strin
   if (error === "sin-ficha" || error === "ficha-inexistente") {
     return "No se puede publicar: quien creó el borrador no tiene una ficha de autor válida. Un editor debe asignarle el rol autor:<ficha> en Netlify Identity.";
   }
-  if (error === "imagen") return "Falta una de las imágenes del borrador. Recarga la página e inténtalo de nuevo.";
-  if (error === "imagen-formato") {
-    return "Una de las imágenes está dañada y no se puede preparar para la web. Quítala o súbela de nuevo.";
-  }
-  if (error === "github-config") {
-    return "La publicación no está configurada en el servidor (falta el token de GitHub). Avisa a quien administra la web.";
-  }
-  if (error === "github-token" || error === "github-permisos") {
-    return "GitHub ha rechazado el token de publicación (caducado o sin permisos). Avisa a quien administra la web.";
-  }
-  if (error === "github-github") return "GitHub no ha respondido bien. Espera un momento e inténtalo de nuevo.";
-  if (error === "sin-comentario") return "Escribe un comentario para el autor explicando qué debe cambiar.";
-  if (status === 409) return "Alguien ha cambiado este borrador mientras tanto. Recarga la página para ver la última versión.";
-  if (status === 403) return "No puedes hacer esto con el borrador en su estado actual. Recarga la página.";
-  if (status === 401) return "Tu sesión ha caducado. Vuelve a entrar.";
-  if (status === 404) return "No encontramos este borrador. Puede que ya no tengas acceso a él.";
-  return "No se ha podido completar la acción. Inténtalo de nuevo.";
+  return mensajeComun(status, error, "el autor");
 }
 
 const EXPLICACION: Record<EstadoBorrador, string> = {
@@ -451,197 +420,9 @@ const EXPLICACION: Record<EstadoBorrador, string> = {
   publicado: "Publicado: el artículo ya está en el repositorio. Para cambiarlo, edítalo en Keystatic.",
 };
 
-function PanelRevision({
-  estado,
-  editable,
-  acciones,
-  devolucion,
-  creador,
-  firma,
-  publicacion,
-  procesando,
-  ejecutar,
-}: {
-  estado: EstadoBorrador;
-  editable: boolean;
-  acciones: Accion[];
-  devolucion: DatosIniciales["devolucion"];
-  creador: DatosIniciales["creador"];
-  firma: DatosIniciales["firma"];
-  publicacion: DatosIniciales["publicacion"];
-  procesando: boolean;
-  ejecutar: (accion: Accion, datos?: { comentario?: string }) => Promise<boolean>;
-}) {
-  const [devolviendo, setDevolviendo] = useState(false);
-  const [comentario, setComentario] = useState("");
-  const [publicando, setPublicando] = useState(false);
-
-
-  const enviar = () => {
-    if (window.confirm("¿Enviar a revisión? No podrás editarlo hasta que te lo devuelvan.")) {
-      void ejecutar("enviar");
-    }
-  };
-  const aprobar = () => {
-    if (window.confirm("¿Aprobar este borrador? Quedará listo para publicar y nadie podrá editarlo.")) {
-      void ejecutar("aprobar");
-    }
-  };
-
-  let explicacion = EXPLICACION[estado];
-  if (estado === "revision" && editable) explicacion += " Puedes editarlo antes de aprobarlo o devolverlo.";
-  if (estado === "revision" && !editable) explicacion += " No puedes editarlo mientras tanto.";
-
-  return (
-    <section className="panel-revision" aria-labelledby="revision-titulo">
-      <div className="panel-revision-cabecera">
-        <h2 id="revision-titulo">Revisión</h2>
-        <span className={`estado-revision estado-revision-${estado}`}>{ETIQUETAS_ESTADO[estado]}</span>
-      </div>
-      <p>{explicacion}</p>
-      <p className={firma.problema ? "firma firma-sin-ficha" : "firma"}>
-        <span className="firma-etiqueta">Autor o autora</span>{" "}
-        {firma.nombre ? <strong>{firma.nombre}</strong> : <strong>Sin ficha de autor</strong>}
-        {firma.problema && ` (${creador})`}
-      </p>
-
-      {devolucion && (
-        <figure className="comentario-revision">
-          <figcaption>
-            Comentario de {devolucion.por} · {fechaHora(devolucion.fecha)}
-          </figcaption>
-          <blockquote>{devolucion.comentario}</blockquote>
-        </figure>
-      )}
-
-      {publicacion && (
-        <div className="publicacion">
-          <p>
-            Netlify actualiza la web en unos minutos: hasta entonces la dirección puede dar «no encontrado».
-          </p>
-          <div className="acciones-revision">
-            <a className="boton boton-principal" href={`/blog/${publicacion.slug}`}>
-              Ver en la web
-            </a>
-            <a className="boton boton-secundario" href={publicacion.urlCommit} rel="noopener noreferrer">
-              Ver el cambio en GitHub
-            </a>
-          </div>
-        </div>
-      )}
-
-      {acciones.length > 0 && !devolviendo && !publicando && (
-        <div className="acciones-revision">
-          {acciones.includes("enviar") && (
-            <button type="button" className="boton boton-principal" disabled={procesando} onClick={enviar}>
-              Enviar a revisión
-            </button>
-          )}
-          {acciones.includes("publicar") && (
-            <button
-              type="button"
-              className="boton boton-principal"
-              disabled={procesando}
-              onClick={() => setPublicando(true)}
-            >
-              Publicar
-            </button>
-          )}
-          {acciones.includes("aprobar") && (
-            <button type="button" className="boton boton-principal" disabled={procesando} onClick={aprobar}>
-              Aprobar
-            </button>
-          )}
-          {acciones.includes("devolver") && (
-            <button
-              type="button"
-              className="boton boton-secundario"
-              disabled={procesando}
-              onClick={() => setDevolviendo(true)}
-            >
-              Devolver al autor
-            </button>
-          )}
-        </div>
-      )}
-
-      {devolviendo && (
-        <form
-          className="form-devolver"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void ejecutar("devolver", { comentario });
-          }}
-        >
-          <label htmlFor="revision-comentario">Comentario para el autor</label>
-          <textarea
-            id="revision-comentario"
-            rows={4}
-            required
-            maxLength={LIMITES.comentario}
-            value={comentario}
-            placeholder="Explica qué debe cambiar antes de volver a enviarlo."
-            onChange={(e) => setComentario(e.target.value)}
-          />
-          <div className="acciones-revision">
-            <button type="submit" className="boton boton-principal" disabled={procesando || !comentario.trim()}>
-              Devolver con este comentario
-            </button>
-            <button
-              type="button"
-              className="boton boton-secundario"
-              disabled={procesando}
-              onClick={() => setDevolviendo(false)}
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      )}
-
-      {publicando && (
-        <form
-          className="form-devolver"
-          aria-labelledby="publicar-titulo"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!firma.problema) void ejecutar("publicar");
-          }}
-        >
-          <h3 id="publicar-titulo">Publicar en el blog</h3>
-          {firma.problema ? (
-            <p className="aviso-firma" role="alert">
-              {mensajeFirma(firma, creador)}
-            </p>
-          ) : (
-            <>
-              <p className="publicar-autor">
-                Se publicará firmado por <strong>{firma.nombre}</strong>.
-              </p>
-              <p className="ayuda">
-                La firma es la ficha de autor de quien creó el borrador y no se puede cambiar aquí. Se subirá al
-                repositorio como artículo del blog, con sus imágenes, y Netlify lo pondrá en la web en unos
-                minutos. Después ya no se podrá editar aquí.
-              </p>
-            </>
-          )}
-          <div className="acciones-revision">
-            {!firma.problema && (
-              <button type="submit" className="boton boton-principal" disabled={procesando}>
-                {procesando ? "Publicando…" : "Publicar ahora"}
-              </button>
-            )}
-            <button
-              type="button"
-              className="boton boton-secundario"
-              disabled={procesando}
-              onClick={() => setPublicando(false)}
-            >
-              Cancelar
-            </button>
-          </div>
-        </form>
-      )}
-    </section>
-  );
+function explicacion(estado: EstadoBorrador, editable: boolean): string {
+  let texto = EXPLICACION[estado];
+  if (estado === "revision" && editable) texto += " Puedes editarlo antes de aprobarlo o devolverlo.";
+  if (estado === "revision" && !editable) texto += " No puedes editarlo mientras tanto.";
+  return texto;
 }

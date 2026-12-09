@@ -1,4 +1,4 @@
-// Borradores de eventos del editor propio (fase 1), en Netlify Blobs.
+// Borradores de eventos del editor propio, en Netlify Blobs.
 //
 // Tienda «editor-eventos»: una entrada JSON por borrador, con su id como clave.
 // La portada se guarda como las imágenes de los artículos, en «editor-imagenes»
@@ -12,7 +12,11 @@
 //   el resto        → ninguno (404, para no revelar qué borradores existen).
 // Solo cuentan los equipos que existen en src/content/equipos.
 //
-// Fase 1: solo el estado «edicion» (sin revisión ni publicación).
+// Fase 2: el mismo flujo de revisión que los artículos (src/lib/flujo.ts), con
+// el equipo como responsable: cualquiera del equipo (o quien lo creó) lo envía
+// y lo edita como haría el autor de un artículo. Los editores lo aprueban, lo
+// devuelven o lo publican (src/lib/publicar-evento.ts). Uno publicado se puede
+// reabrir para actualizar el mismo evento (p. ej. añadir la grabación).
 
 import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
@@ -25,12 +29,26 @@ import {
   enlaceValido,
   erroresDeFormato,
   fechaLocal,
+  OBLIGATORIOS,
   type CampoObligatorio,
   type CamposEvento,
   type ErroresEvento,
 } from "./campos-evento";
-import type { EstadoBorrador } from "./flujo";
+import {
+  accionesPermitidas,
+  estadoDe,
+  estadoTras,
+  limpiarComentario,
+  puedeAplicar,
+  puedeEditar,
+  type Accion,
+  type AccionEstado,
+  type ContextoFlujo,
+  type EstadoBorrador,
+  type EventoRevision,
+} from "./flujo";
 import type { Usuario } from "./identidad";
+import { LIMITES } from "./limites";
 import { esImagenDelBorrador, limpiarHtml, textoPlano } from "./limpiar-html";
 import { opcionesEquipos, type OpcionEquipo } from "./opciones-equipos";
 
@@ -41,8 +59,30 @@ export interface BorradorEvento extends CamposEvento {
   propietario: { id: string; nombre: string; correo: string };
   creado: string;
   actualizado: string;
-  /** Fase 1: siempre «edicion». */
-  estado: Extract<EstadoBorrador, "edicion">;
+  /** Estado en el flujo de revisión (los borradores de la fase 1 no lo tienen: «edicion»). */
+  estado: EstadoBorrador;
+  /** Envíos, aprobaciones, devoluciones, publicaciones y reaperturas, del más antiguo al más reciente. */
+  historial: EventoRevision[];
+  /**
+   * Dónde quedó publicado. Se conserva al reabrirlo: la siguiente publicación
+   * actualiza ese mismo archivo en vez de crear otro evento.
+   */
+  publicacion?: PublicacionEvento;
+}
+
+export interface PublicacionEvento {
+  /** Nombre del archivo en src/content/eventos (sin .md) y dirección en /eventos/. */
+  slug: string;
+  /**
+   * SHA de Git del .md publicado: al actualizarlo, si el archivo del
+   * repositorio ya no es este (alguien lo cambió en Keystatic), no se pisa.
+   */
+  sha: string;
+  /** null si ya estaba subido por un intento anterior (entonces urlCommit enlaza al archivo). */
+  commit: string | null;
+  urlCommit: string;
+  /** Cuándo se publicó (ISO). */
+  fecha: string;
 }
 
 export interface BorradorEventoConVersion {
@@ -74,6 +114,35 @@ function puedeAcceder(usuario: Usuario, borrador: BorradorEvento): boolean {
   return usuario.rol === "editor" || usuario.equipos.includes(borrador.equipo);
 }
 
+/**
+ * En el flujo de revisión, el responsable de un evento es su equipo (o quien
+ * lo creó, p. ej. un editor sin rol de ese equipo). Uno publicado se puede reabrir.
+ */
+export const contextoEvento = (usuario: Usuario, borrador: BorradorEvento): ContextoFlujo => ({
+  responsable: usuario.equipos.includes(borrador.equipo) || borrador.propietario.id === usuario.id,
+  reabrible: true,
+});
+
+/** ¿Puede cambiar los campos o la portada en el estado actual? */
+export const puedeEditarEvento = (usuario: Usuario, borrador: BorradorEvento) =>
+  puedeEditar(usuario, borrador, contextoEvento(usuario, borrador));
+
+/** Acciones de revisión que puede aplicar (para los botones; el servidor las vuelve a comprobar). */
+export const accionesEvento = (usuario: Usuario, borrador: BorradorEvento): Accion[] =>
+  accionesPermitidas(usuario, borrador, contextoEvento(usuario, borrador));
+
+/** Completa lo que no tienen los borradores guardados en la fase 1. */
+function normalizar(b: BorradorEvento): BorradorEvento {
+  return { ...b, estado: estadoDe(b.estado), historial: Array.isArray(b.historial) ? b.historial : [] };
+}
+
+/** Obligatorios que faltan para enviarlo o publicarlo (también si su equipo ya no existe). */
+export async function obligatoriosQueFaltan(b: BorradorEvento): Promise<CampoObligatorio[]> {
+  const faltan = new Set<CampoObligatorio>(camposQueFaltan(b));
+  if (!(await opcionesEquipos()).some((e) => e.id === b.equipo)) faltan.add("equipo");
+  return OBLIGATORIOS.filter((c) => faltan.has(c));
+}
+
 async function puedeUsarEquipo(usuario: Usuario, equipo: unknown): Promise<"si" | "no-existe" | "no-permitido"> {
   if (typeof equipo !== "string" || !equipo) return "no-existe";
   const todos = await opcionesEquipos();
@@ -93,7 +162,7 @@ export async function leerBorradorEvento(
   if (!entrada?.data) return avisar ? noEncontrado(id, "no existe en la tienda de eventos") : null;
   const etag = entrada.etag ?? (await etagEmulado(t, id));
   if (!etag) return noEncontrado(id, "Blobs no devolvió ETag");
-  const borrador = entrada.data as BorradorEvento;
+  const borrador = normalizar(entrada.data as BorradorEvento);
   if (!puedeAcceder(usuario, borrador)) {
     return noEncontrado(id, `sin permiso (rol ${usuario.rol}, equipos [${usuario.equipos}], equipo ${borrador.equipo})`);
   }
@@ -107,6 +176,7 @@ export async function listarBorradoresEventos(usuario: Usuario): Promise<Borrado
   const todos = await Promise.all(blobs.map((b) => t.get(b.key, { type: "json" }) as Promise<BorradorEvento | null>));
   return todos
     .filter((b): b is BorradorEvento => !!b && puedeAcceder(usuario, b))
+    .map(normalizar)
     .sort((a, b) => b.actualizado.localeCompare(a.actualizado));
 }
 
@@ -149,7 +219,7 @@ function limpiarCampos(
       fin: fechaLocal(cambios.fin),
       modalidad,
       // Se guardan aunque no correspondan a la modalidad (por si se vuelve a cambiar);
-      // al publicar (fase 2) solo se usarán los que correspondan.
+      // al publicar solo se usan los que correspondan (src/lib/publicar-evento.ts).
       ciudad: textoPlano(cambios.ciudad, LIMITES_EVENTO.ciudad),
       lugar: textoPlano(cambios.lugar, LIMITES_EVENTO.lugar),
       enlaceEnLinea: enlaceValido(cambios.enlaceEnLinea),
@@ -184,6 +254,7 @@ export async function crearBorradorEvento(usuario: Usuario, cambios: CambiosEven
     creado: ahora,
     actualizado: ahora,
     estado: "edicion",
+    historial: [],
   };
   const r = await tienda().setJSON(id, borrador, { onlyIfNew: true });
   if (!r.modified || !r.etag) throw new Error("No se pudo crear el borrador del evento.");
@@ -203,7 +274,7 @@ export async function guardarBorradorEvento(
   const actual = await leerBorradorEvento(usuario, id);
   if (!actual) return { ok: false, motivo: "no-encontrado" };
   if (actual.version !== versionCliente) return { ok: false, motivo: "conflicto" };
-  if (actual.borrador.estado !== "edicion") return { ok: false, motivo: "bloqueado" };
+  if (!puedeEditarEvento(usuario, actual.borrador)) return { ok: false, motivo: "bloqueado" };
   if (typeof cambios.descripcion === "string" && cambios.descripcion.length > LIMITES_EVENTO.descripcion) {
     return { ok: false, motivo: "demasiado-grande" };
   }
@@ -250,5 +321,81 @@ export function formularioDe(b: BorradorEvento | null, equipo = "") {
 export const equipoFijo = (usuario: Usuario, permitidos: OpcionEquipo[]) =>
   usuario.rol !== "editor" && permitidos.length === 1;
 
-/** ¿Puede añadir imágenes al borrador? (Fase 1: mientras esté «en edición».) */
-export const puedeEditarEvento = (borrador: BorradorEvento) => borrador.estado === "edicion";
+export type ResultadoCambioEstadoEvento =
+  | { ok: true; version: string; borrador: BorradorEvento }
+  | { ok: false; motivo: "no-encontrado" | "conflicto" | "no-permitido" | "sin-comentario" }
+  | { ok: false; motivo: "incompleto"; campos: CampoObligatorio[] };
+
+/**
+ * Aplica una acción del flujo de revisión (enviar, aprobar, devolver o
+ * reabrir), con las mismas reglas y comprobación de versión que los
+ * artículos. Para enviarlo hacen falta todos los obligatorios.
+ */
+export async function cambiarEstadoEvento(
+  usuario: Usuario,
+  id: string,
+  versionCliente: string,
+  accion: AccionEstado,
+  comentarioCliente: unknown,
+): Promise<ResultadoCambioEstadoEvento> {
+  const actual = await leerBorradorEvento(usuario, id);
+  if (!actual) return { ok: false, motivo: "no-encontrado" };
+  if (actual.version !== versionCliente) return { ok: false, motivo: "conflicto" };
+  const previo = actual.borrador;
+  if (!puedeAplicar(usuario, previo, accion, contextoEvento(usuario, previo))) {
+    return { ok: false, motivo: "no-permitido" };
+  }
+  if (accion === "enviar") {
+    const faltan = await obligatoriosQueFaltan(previo);
+    if (faltan.length) return { ok: false, motivo: "incompleto", campos: faltan };
+  }
+  const comentario = limpiarComentario(comentarioCliente, LIMITES.comentario);
+  if (accion === "devolver" && !comentario) return { ok: false, motivo: "sin-comentario" };
+
+  const ahora = new Date().toISOString();
+  const borrador: BorradorEvento = {
+    ...previo,
+    estado: estadoTras(accion),
+    historial: [
+      ...previo.historial,
+      {
+        accion,
+        por: { id: usuario.id, nombre: usuario.nombre },
+        fecha: ahora,
+        ...(accion === "devolver" ? { comentario } : {}),
+      },
+    ],
+    actualizado: ahora,
+  };
+  const r = await tienda().setJSON(id, borrador, { onlyIfMatch: actual.version });
+  if (!r.modified || !r.etag) return { ok: false, motivo: "conflicto" };
+  return { ok: true, version: r.etag, borrador };
+}
+
+/**
+ * Marca el borrador como publicado, después de subirlo a GitHub (solo lo
+ * llama publicarEvento, que ya ha comprobado el rol, el estado y la versión).
+ * El evento ya está en el repositorio: si alguien guardó mientras tanto, se
+ * vuelve a leer y se reintenta.
+ */
+export async function marcarEventoPublicado(
+  usuario: Usuario,
+  id: string,
+  publicacion: PublicacionEvento,
+): Promise<{ version: string; borrador: BorradorEvento }> {
+  for (let intento = 0; intento < 3; intento++) {
+    const actual = await leerBorradorEvento(usuario, id);
+    if (!actual) throw new Error(`El borrador de evento ${id} ya no existe.`);
+    const ahora = new Date().toISOString();
+    const borrador: BorradorEvento = {
+      ...actual.borrador,
+      estado: estadoTras("publicar"),
+      historial: [...actual.borrador.historial, { accion: "publicar", por: { id: usuario.id, nombre: usuario.nombre }, fecha: ahora }],
+      publicacion,
+      actualizado: ahora,
+    };
+    const r = await tienda().setJSON(id, borrador, { onlyIfMatch: actual.version });
+    if (r.modified && r.etag) return { version: r.etag, borrador };
+  }
+  throw new Error(`No se pudo marcar como publicado el borrador de evento ${id}.`);
+}

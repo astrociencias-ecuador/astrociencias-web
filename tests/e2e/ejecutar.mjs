@@ -6,8 +6,8 @@
 // 2. Arranca `astro dev --background` con IDENTITY_URL y ACE_GITHUB_* apuntando
 //    a esos sustitutos (una variable del proceso tiene prioridad sobre .env).
 //    Así la prueba nunca escribe en el repositorio real.
-// 3. Ejecuta en Chrome la prueba del flujo de revisión y la de los borradores
-//    de eventos y, al acabar, para el servidor con `astro dev stop` y los sustitutos.
+// 3. Ejecuta en Chrome la prueba del flujo de revisión de artículos y la de
+//    los eventos (borradores, revisión y publicación) y, al acabar, para el servidor con `astro dev stop` y los sustitutos.
 //
 // Astro solo admite un servidor de desarrollo a la vez: si ya hay uno en
 // marcha, la prueba no empieza (páralo con `npx astro dev stop`). Así el
@@ -71,8 +71,8 @@ try {
   console.log(`astro dev en ${base}, Identity simulada en ${identidad.url}, GitHub simulado en ${github.url}\n`);
   console.log("— Flujo de revisión y publicación de artículos —");
   fallos = await probarFlujoRevision(base, github);
-  console.log("\n— Borradores de eventos —");
-  fallos += await probarBorradoresEventos(base);
+  console.log("\n— Eventos: borradores, revisión y publicación —");
+  fallos += await probarBorradoresEventos(base, github);
 } catch (e) {
   console.error("FALLO ", e instanceof Error ? e.message : e);
 } finally {

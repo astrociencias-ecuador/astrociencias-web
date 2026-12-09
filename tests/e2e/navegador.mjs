@@ -111,3 +111,16 @@ export async function datosEditor(page) {
  * innerText devuelve el texto ya transformado: se compara su texto real.
  */
 export const textoReal = async (locator) => ((await locator.textContent()) ?? "").replace(/\s+/g, " ").trim();
+
+/** Ancho y alto de un WebP (VP8, VP8L o VP8X), o null si no es WebP. */
+export function tamanoWebp(b) {
+  if (!b || b.toString("ascii", 0, 4) !== "RIFF" || b.toString("ascii", 8, 12) !== "WEBP") return null;
+  const trozo = b.toString("ascii", 12, 16);
+  if (trozo === "VP8 ") return { ancho: b.readUInt16LE(26) & 0x3fff, alto: b.readUInt16LE(28) & 0x3fff };
+  if (trozo === "VP8L") {
+    const bits = b.readUInt32LE(21);
+    return { ancho: (bits & 0x3fff) + 1, alto: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  if (trozo === "VP8X") return { ancho: b.readUIntLE(24, 3) + 1, alto: b.readUIntLE(27, 3) + 1 };
+  return null;
+}
