@@ -5,7 +5,9 @@
 //   src/content/blog/<slug>.md
 //   public/images/blog/<slug>/<archivo>   (imagen destacada e imágenes del texto,
 //                                          optimizadas: ver optimizar-imagen.ts)
-// → el borrador queda «publicado». Netlify recompila la web con el commit.
+// → el borrador queda «publicado». Las compilaciones automáticas de Netlify están
+// detenidas: el commit sale en la web en el próximo día de publicación (despliegue
+// manual, ver README.md).
 //
 // Todo se comprueba aquí, en el servidor: rol de editor, estado «aprobado»,
 // versión (ETag) y campos obligatorios del esquema.

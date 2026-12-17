@@ -224,7 +224,8 @@ export default function EditorEvento({ inicial }: { inicial: DatosEvento }) {
             <p className="ayuda">
               {inicial.publicacion
                 ? `Se cambiará el evento ya publicado (/eventos/${inicial.publicacion.slug}) con estos datos.`
-                : "Se subirá al repositorio como evento, con su portada, y Netlify lo pondrá en la web en unos minutos."}{" "}
+                : "Se subirá al repositorio como evento, con su portada."}{" "}
+              Saldrá en la web en el próximo día de publicación.
               Después solo se podrá cambiar aquí con «Actualizar el evento», que lo vuelve a pasar por revisión.
             </p>
           ),

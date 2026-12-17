@@ -202,8 +202,8 @@ export default function EditorArticulo({ inicial }: { inicial: DatosIniciales })
               </p>
               <p className="ayuda">
                 La firma es la ficha de autor de quien creó el borrador y no se puede cambiar aquí. Se subirá al
-                repositorio como artículo del blog, con sus imágenes, y Netlify lo pondrá en la web en unos
-                minutos. Después ya no se podrá editar aquí.
+                repositorio como artículo del blog, con sus imágenes. Saldrá en la web en el próximo día de
+                publicación. Después ya no se podrá editar aquí.
               </p>
             </>
           ),

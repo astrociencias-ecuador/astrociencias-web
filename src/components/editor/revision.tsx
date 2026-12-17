@@ -184,7 +184,7 @@ export function PanelRevision(p: PropsPanelRevision) {
 
       {p.publicacion && (
         <div className="publicacion">
-          <p>Netlify actualiza la web en unos minutos: hasta entonces la dirección puede dar «no encontrado».</p>
+          <p>Saldrá en la web en el próximo día de publicación.</p>
           <div className="acciones-revision">
             <a className="boton boton-principal" href={p.publicacion.url}>
               Ver en la web

@@ -7,7 +7,9 @@
 //   public/images/eventos/<slug>/portada.webp   (como guarda Keystatic la
 //                                               portada; optimizada como las
 //                                               imágenes de los artículos)
-// → el borrador queda «publicado». Netlify recompila la web con el commit.
+// → el borrador queda «publicado». Las compilaciones automáticas de Netlify están
+// detenidas: el commit sale en la web en el próximo día de publicación (despliegue
+// manual, ver README.md).
 //
 // Si el borrador ya se había publicado y se reabrió (p. ej. para añadir la
 // grabación), se actualiza el mismo archivo («Update event: <título>»), pero
