@@ -491,8 +491,10 @@ export default config({
                 foto: fields.image({
                   label: "Foto (opcional)",
                   description: "Cuadrada. Sin foto se muestran sus iniciales.",
-                  directory: "public/images/equipo",
-                  publicPath: "/images/equipo/",
+                  // Keystatic añade la ruta del campo (equipo/personas/<n>): queda en
+                  // public/images/equipo/personas/<n>/.
+                  directory: "public/images",
+                  publicPath: "/images/",
                 }),
               }),
               { label: "Personas", itemLabel: (props) => `${props.fields.nombre.value} · ${props.fields.cargo.value}` },
