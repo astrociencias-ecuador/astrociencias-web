@@ -4,25 +4,44 @@
 // insignia «Presencial»/«Virtual» y nombre, con enlace a su página.
 // - Desde 600 px: todos en una fila.
 // - Móvil: una lista, con la ilustración a la izquierda.
+// También la usa «Quiénes somos», con su propio título, una introducción bajo
+// la cabecera y una clase para ajustar los márgenes.
 import IconoEquipo from "./IconoEquipo.astro";
 import TipoEquipo from "./TipoEquipo.astro";
 import { todosLosEquipos, urlEquipo } from "../lib/equipos";
 
+interface Props {
+  titulo?: string;
+  etiqueta?: string;
+  /** Párrafos bajo la cabecera, alineados con ella y con las tarjetas. */
+  intro?: string[];
+  class?: string;
+}
+
+const { titulo = "Nuestros equipos", etiqueta = "Equipos", intro = [], class: clase } = Astro.props;
 const equipos = await todosLosEquipos();
 ---
 
 {
   equipos.length > 0 && (
-    <section class="contenedor seccion" aria-labelledby="equipos-portada-titulo">
+    <section class:list={["contenedor", "seccion", clase]} aria-labelledby="equipos-portada-titulo">
       <div class="cabecera-seccion">
         <div class="titulos">
-          <p class="etiqueta">Equipos</p>
-          <h2 id="equipos-portada-titulo">Nuestros equipos</h2>
+          <p class="etiqueta">{etiqueta}</p>
+          <h2 id="equipos-portada-titulo">{titulo}</h2>
         </div>
         <a href="/equipos" class="todos">
           Conoce los equipos<span aria-hidden="true">{" →"}</span>
         </a>
       </div>
+
+      {intro.length > 0 && (
+        <div class="intro">
+          {intro.map((p) => (
+            <p>{p}</p>
+          ))}
+        </div>
+      )}
 
       <ul class="equipos" style={`--columnas: ${equipos.length}`}>
         {equipos.map((e) => (
@@ -49,6 +68,21 @@ const equipos = await todosLosEquipos();
     flex-direction: column;
     gap: var(--space-6);
     padding-block: 40px;
+  }
+
+  .intro {
+    max-width: 760px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: calc(-1 * var(--space-2));
+  }
+
+  .intro p {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--texto-suave);
   }
 
   .equipos {

@@ -2,6 +2,7 @@ import { defineCollection, reference } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
 import { AREAS } from "./content/areas";
+import { CLAVES_ICONO_ACTIVIDAD } from "./content/iconos-actividad";
 import { horaLocal } from "./lib/hora-ecuador";
 
 // Este esquema debe coincidir con keystatic.config.ts.
@@ -133,7 +134,23 @@ const quienesSomos = defineCollection({
       datos: z.array(z.object({ etiqueta: z.string(), valor: z.string() })),
     }),
     intro: z.string(),
-    historia: bloqueTexto,
+    // Línea de tiempo (fecha + una línea, enlace opcional y, junto a cada hito,
+    // una foto con su pie o la portada de un número de la revista) y un párrafo de cierre.
+    historia: z.object({
+      titulo: z.string(),
+      hitos: z.array(
+        z.object({
+          fecha: z.string(),
+          texto: z.string(),
+          enlace: z.string().nullish(),
+          foto: z.string().nullish(),
+          fotoAlt: z.string().nullish(),
+          pie: z.string().nullish(),
+          revista: z.string().nullish(),
+        }),
+      ),
+      texto: z.string(),
+    }),
     mision: bloqueTexto,
     enfoque: bloqueTexto,
     // Los equipos salen de la colección `equipos`.
@@ -143,12 +160,15 @@ const quienesSomos = defineCollection({
     }),
     queHacemos: z.object({
       titulo: z.string(),
-      actividades: z.array(z.string()),
+      actividades: z.array(z.object({ titulo: z.string(), texto: z.string(), icono: z.enum(CLAVES_ICONO_ACTIVIDAD) })),
       cierre: z.string().nullish(),
     }),
     equipo: z.object({
       titulo: z.string(),
-      personas: z.array(z.object({ nombre: z.string(), cargo: z.string(), foto: z.string().nullish() })),
+      // `titulo`: tratamiento académico («Ing.», «Prof.»…), aparte del nombre.
+      personas: z.array(
+        z.object({ nombre: z.string(), titulo: z.string().nullish(), cargo: z.string(), foto: z.string().nullish() }),
+      ),
     }),
     llamada: z.object({
       titulo: z.string(),

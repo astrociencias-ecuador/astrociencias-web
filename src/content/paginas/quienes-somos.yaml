@@ -7,8 +7,6 @@ cabecera:
   datos:
     - etiqueta: Fundación
       valor: '2012'
-    - etiqueta: Equipos presenciales
-      valor: '3'
 intro: >-
   AstroCiencias Ecuador es una iniciativa dedicada a la divulgación científica,
   conformada por un equipo multidisciplinario de personas apasionadas por el
@@ -17,18 +15,49 @@ intro: >-
   las edades.
 historia:
   titulo: Nuestra historia
+  hitos:
+    - fecha: Enero de 2012
+      texto: >-
+        Carlos Silvera crea AstroCiencias Ecuador para compartir información
+        astronómica y científica.
+      enlace: ''
+    - fecha: 26 de enero de 2012
+      texto: Primera publicación en Blogger.
+      enlace: ''
+    - fecha: 12 de febrero de 2012
+      texto: >-
+        Nace la página de Facebook: observaciones astronómicas, charlas,
+        exposiciones y entrevistas.
+      enlace: ''
+    - fecha: '2022'
+      texto: >-
+        Por iniciativa de la ingeniera Alexandra Naranjo, subdirectora, se crean
+        varios equipos para actividades presenciales.
+      enlace: /equipos
+      foto: /images/historia/hitos/3/foto.webp
+      fotoAlt: >-
+        Tres integrantes de AstroCiencias Ecuador junto a nuestro stand en el
+        FLISoL Quito 2023, con un proyector y carteles con el logo.
+      pie: FLISoL Quito 2023, con el Equipo Norte
+    - fecha: Julio de 2022
+      texto: Primer campamento astronómico en Cochasquí.
+      enlace: /blog/el-primer-campamento-astronomico-cochasqui-2022
+      foto: /images/historia/hitos/4/foto.webp
+      fotoAlt: >-
+        Participantes del Campamento Astronómico Cochasquí 2022 posan con dos
+        telescopios en el césped, con carpas y árboles al fondo.
+      pie: Campamento Astronómico Cochasquí 2022
+    - fecha: Septiembre de 2022
+      texto: Primer número de la revista Astro&Ciencias.
+      enlace: /recursos/revista/numero-1-septiembre-2022
+      revista: numero-1-septiembre-2022
   texto: >-
-    Fue creada en enero de 2012 por Carlos Silvera, director de AstroCiencias
-    Ecuador, compartiendo información astronómica y científica. Su primera
-    publicación en Blogger fue el 26 de enero de 2012. El 12 de febrero de 2012
-    se creó la página de Facebook de AstroCiencias Ecuador, donde organizamos
-    observaciones astronómicas, espacios de charlas, exposiciones y entrevistas
-    con invitados de distintas ramas de la ciencia. Desde entonces hemos seguido
-    creciendo en otras redes sociales: YouTube, Instagram, X (Twitter) y,
-    últimamente, TikTok. Además, contamos con una radio virtual en la plataforma
-    Zeno, donde compartimos el audio de nuestras charlas con música variada.
-    Todo esto con el propósito de divulgar la ciencia con un enfoque digital,
-    utilizando la tecnología y la comunicación actual.
+    Desde entonces hemos seguido creciendo en otras redes sociales: YouTube,
+    Instagram, X (Twitter) y, últimamente, TikTok. Además, contamos con una
+    radio virtual en la plataforma Zeno, donde compartimos el audio de nuestras
+    charlas con música variada. Todo esto con el propósito de divulgar la
+    ciencia con un enfoque digital, utilizando la tecnología y la comunicación
+    actual.
 mision:
   titulo: Nuestra misión
   texto: >-
@@ -52,16 +81,28 @@ presencia:
 queHacemos:
   titulo: Qué hacemos
   actividades:
-    - Participamos como invitados en escuelas, universidades e instituciones.
-    - >-
-      Organizamos visitas a escuelas para compartir nuestros conocimientos
-      astronómicos y científicos.
-    - Organizamos campamentos astronómicos en distintos lugares de Ecuador.
-    - Publicamos la revista trimestral de divulgación científica Astro&Ciencias.
-    - >-
-      Editamos cada año un calendario astronómico con las mejores fotografías de
-      nuestro concurso anual de astrofotografía.
-    - Publicamos nuestro libro anual de efemérides astronómicas.
+    - titulo: Invitados en instituciones
+      texto: Participamos como invitados en escuelas, universidades e instituciones.
+      icono: charla
+    - titulo: Visitas a escuelas
+      texto: >-
+        Organizamos visitas a escuelas para compartir nuestros conocimientos
+        astronómicos y científicos.
+      icono: escuela
+    - titulo: Campamentos astronómicos
+      texto: Organizamos campamentos astronómicos en distintos lugares de Ecuador.
+      icono: campamento
+    - titulo: Revista Astro&Ciencias
+      texto: Publicamos la revista trimestral de divulgación científica Astro&Ciencias.
+      icono: revista
+    - titulo: Calendario astronómico
+      texto: >-
+        Editamos cada año un calendario astronómico con las mejores fotografías de
+        nuestro concurso anual de astrofotografía.
+      icono: calendario
+    - titulo: Libro de efemérides
+      texto: Publicamos nuestro libro anual de efemérides astronómicas.
+      icono: libro
   cierre: >-
     Con el fin de promover la divulgación científica para Ecuador e
     Hispanoamérica, en todas nuestras publicaciones colaboran nuestros
@@ -71,15 +112,18 @@ equipo:
   personas:
     - nombre: Carlos Silvera
       cargo: Fundador y director
-    - nombre: Est. de Biología Sheyla Cevallos
+    - nombre: Sheyla Cevallos
+      titulo: Est. de Biología
       cargo: Subdirectora General
-    - nombre: Ing. Alexandra Naranjo
-      cargo: ' Tesorería y Finanzas '
+    - nombre: Alexandra Naranjo
+      titulo: Ing.
+      cargo: Tesorería y Finanzas
       foto: /images/equipo/equipo/personas/2/foto.jpeg
-    - nombre: Prof. Gema Cedeño
+    - nombre: Gema Cedeño
+      titulo: Prof.
       cargo: Subdirector/a General (Cargo Variable)
       foto: /images/equipo/equipo/personas/3/foto.jpeg
-    - nombre: Michelle Perez
+    - nombre: Michelle Pérez
       cargo: Coordinadora de Comunicación, Redes Sociales y Relaciones Públicas
       foto: /images/equipo/equipo/personas/4/foto.jpeg
     - nombre: Miguel Angel Carrión

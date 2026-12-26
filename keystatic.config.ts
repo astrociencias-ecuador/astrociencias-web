@@ -1,5 +1,6 @@
 import { config, collection, fields, singleton } from "@keystatic/core";
 import { AREAS } from "./src/content/areas";
+import { ICONOS_ACTIVIDAD } from "./src/content/iconos-actividad";
 
 // Proyecto de Keystatic Cloud con el formato «equipo/proyecto».
 const PROYECTO_CLOUD = "astrociencias/astrociencias-web";
@@ -379,7 +380,8 @@ export default config({
               }),
               {
                 label: "Datos destacados",
-                description: "Solo datos reales. Se muestran junto al título.",
+                description:
+                  "Solo datos reales. Se muestran junto al título. Los números de la revista y los equipos se cuentan solos: no los añadas aquí.",
                 itemLabel: (props) => `${props.fields.etiqueta.value} · ${props.fields.valor.value}`,
               },
             ),
@@ -392,7 +394,53 @@ export default config({
           multiline: true,
           validation: { isRequired: true },
         }),
-        historia: bloqueTexto("Nuestra historia (tarjeta grande)"),
+        historia: fields.object(
+          {
+            titulo: fields.text({ label: "Título", validation: { isRequired: true } }),
+            hitos: fields.array(
+              fields.object({
+                fecha: fields.text({
+                  label: "Fecha",
+                  description: "Como se mostrará, p. ej. «Enero de 2012» o «26 de enero de 2012».",
+                  validation: { isRequired: true },
+                }),
+                texto: fields.text({ label: "Texto (una línea)", validation: { isRequired: true } }),
+                enlace: fields.text({
+                  label: "Enlace (opcional)",
+                  description: "Una página de la web, p. ej. «/blog/…» o «/recursos/revista/…».",
+                }),
+                foto: fields.image({
+                  label: "Foto (opcional)",
+                  description: "Se muestra junto al hito, con las esquinas redondeadas.",
+                  // Keystatic añade la ruta del campo (historia/hitos/<n>): queda en
+                  // public/images/historia/hitos/<n>/.
+                  directory: "public/images",
+                  publicPath: "/images/",
+                }),
+                fotoAlt: fields.text({ label: "Texto alternativo de la foto", description: "Qué se ve en la foto." }),
+                pie: fields.text({ label: "Pie de foto (breve)", description: "P. ej. «FLISoL Quito 2023, con el Equipo Norte»." }),
+                revista: fields.relationship({
+                  label: "Número de la revista (opcional)",
+                  description: "En lugar de una foto, muestra la portada de ese número (o su número, si no tiene portada).",
+                  collection: "revista",
+                }),
+              }),
+              {
+                label: "Línea de tiempo",
+                description:
+                  "Del más antiguo al más reciente. Solo hechos reales. Al final se añade sola la etapa «Hoy», con el último número de la revista.",
+                itemLabel: (props) => `${props.fields.fecha.value} · ${props.fields.texto.value}`,
+              },
+            ),
+            texto: fields.text({
+              label: "Texto de cierre",
+              description: "Va debajo de la línea de tiempo. Deja una línea en blanco entre párrafos.",
+              multiline: true,
+              validation: { isRequired: true },
+            }),
+          },
+          { label: "Nuestra historia" },
+        ),
         mision: bloqueTexto("Nuestra misión"),
         enfoque: bloqueTexto("Nuestro enfoque"),
         presencia: fields.object(
@@ -414,8 +462,12 @@ export default config({
           {
             titulo: fields.text({ label: "Título", validation: { isRequired: true } }),
             actividades: fields.array(
-              fields.text({ label: "Actividad", multiline: true, validation: { isRequired: true } }),
-              { label: "Actividades", itemLabel: (props) => props.value },
+              fields.object({
+                titulo: fields.text({ label: "Título breve", validation: { isRequired: true } }),
+                texto: fields.text({ label: "Frase", multiline: true, validation: { isRequired: true } }),
+                icono: fields.select({ label: "Icono", options: ICONOS_ACTIVIDAD, defaultValue: "estrella" }),
+              }),
+              { label: "Actividades", itemLabel: (props) => props.fields.titulo.value },
             ),
             cierre: fields.text({ label: "Frase de cierre", multiline: true }),
           },
@@ -426,7 +478,15 @@ export default config({
             titulo: fields.text({ label: "Título", validation: { isRequired: true } }),
             personas: fields.array(
               fields.object({
-                nombre: fields.text({ label: "Nombre", validation: { isRequired: true } }),
+                nombre: fields.text({
+                  label: "Nombre",
+                  description: "Solo el nombre, sin «Ing.» ni «Prof.»: de aquí salen las iniciales.",
+                  validation: { isRequired: true },
+                }),
+                titulo: fields.text({
+                  label: "Título académico (opcional)",
+                  description: "P. ej. «Ing.» o «Est. de Biología». Se muestra en pequeño bajo el nombre.",
+                }),
                 cargo: fields.text({ label: "Cargo", validation: { isRequired: true } }),
                 foto: fields.image({
                   label: "Foto (opcional)",
