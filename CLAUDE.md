@@ -5,7 +5,7 @@ Web y blog de AstroCiencias Ecuador, asociación de divulgación de astronomía 
 ## Pila técnica
 - Astro (plantilla mínima), sin frameworks de UI ni Tailwind: CSS propio con variables.
 - Contenido del blog en Markdown con colecciones de contenido de Astro.
-- Despliegue en Netlify (adaptador `@astrojs/netlify`): las páginas son estáticas; solo el panel de Keystatic se ejecuta como función.
+- Despliegue en Netlify (adaptador `@astrojs/netlify`): las páginas son estáticas; solo el panel de Keystatic se ejecuta como función. Sitio: https://astrociencias.netlify.app. Repositorio: `astrociencias-ecuador/astrociencias-web` (organización de GitHub de ACE). Todas las cuentas (GitHub, Netlify, Identity, Keystatic Cloud) son de ACE: ver «Cuentas» en README.md.
 - Editor visual: Keystatic en `/keystatic`, con almacenamiento local en desarrollo y Keystatic Cloud en producción (equipo editorial de 3 personas). Configuración en `keystatic.config.ts`; su esquema debe coincidir con `src/content.config.ts`.
 - Formularios con Netlify Forms: boletín (`boletin`) y envío de artículos (`articulo-colaborador`). Comentarios con Cusdis (`PUBLIC_CUSDIS_APP_ID`).
 

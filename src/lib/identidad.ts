@@ -45,7 +45,7 @@ function urlIdentity(): string {
   const sitio = process.env.URL;
   if (sitio) return `${sitio.replace(/\/$/, "")}/.netlify/identity`;
   throw new Error(
-    "No se conoce la URL de Netlify Identity: define IDENTITY_URL (p. ej. https://tusitio.netlify.app/.netlify/identity).",
+    "No se conoce la URL de Netlify Identity: define IDENTITY_URL (p. ej. https://astrociencias.netlify.app/.netlify/identity).",
   );
 }
 

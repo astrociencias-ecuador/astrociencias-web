@@ -2,6 +2,15 @@
 
 Web y blog de AstroCiencias Ecuador, asociación de divulgación de astronomía y más ciencias desde 2012. Sustituye al blog de Blogger (astrocienciasecu.blogspot.com). La visita el público (artículos, eventos, revista, recursos y equipos); la mantienen el equipo editorial con Keystatic y los autores y equipos regionales con el editor propio de `/escribir`.
 
+## Cuentas
+
+Todos los servicios están a nombre de ACE, con la cuenta **astrocienciasecuador@gmail.com**. Las contraseñas no se guardan en el repositorio.
+
+- **GitHub**: la organización `astrociencias-ecuador`, con el repositorio `astrociencias-ecuador/astrociencias-web`.
+- **Netlify**: el sitio https://astrociencias.netlify.app (despliegues, Functions, Blobs y Forms).
+- **Netlify Identity**: las cuentas de `/escribir`, en ese mismo sitio de Netlify.
+- **Keystatic Cloud**: el proyecto del equipo editorial (`astrociencias/astrociencias-web`, en `keystatic.config.ts`).
+
 ## Pila técnica
 
 - **Astro**: páginas estáticas, CSS propio con variables (sin Tailwind ni frameworks de UI). Islas de React solo en el editor de `/escribir` (TipTap).
@@ -37,7 +46,7 @@ flowchart LR
 
    | Variable | Para qué sirve |
    | --- | --- |
-   | `IDENTITY_URL` | Identity del sitio publicado (`https://<sitio>.netlify.app/.netlify/identity`), para entrar en `/escribir` desde local. |
+   | `IDENTITY_URL` | Identity del sitio publicado (`https://astrociencias.netlify.app/.netlify/identity`), para entrar en `/escribir` desde local. |
    | `PUBLIC_IDENTITY_URL` | En local, `/identidad-dev` (el proxy, ver abajo). En Netlify no se define. |
    | `PUBLIC_CUSDIS_APP_ID` | Comentarios del blog con Cusdis. |
    | `ACE_GITHUB_TOKEN` | Token fine-grained, solo este repositorio, «Contents: Read and write». Solo si quieres publicar de verdad desde local. Nunca con `PUBLIC_`. |
