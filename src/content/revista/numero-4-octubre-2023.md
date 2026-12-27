@@ -1,11 +1,11 @@
 ---
 numero: 4
-titulo: "Astro&Ciencias n.º 4 — Octubre 2023"
-periodo: "Octubre 2023"
+titulo: Astro&Ciencias n.º 4 — Octubre 2023
+periodo: Octubre 2023
 fecha: 2023-10-01
-enlace: "https://online.fliphtml5.com/pecat/oxnq/"
+portada: /images/revista/numero-4-octubre-2023/portada.png
+enlace: https://online.fliphtml5.com/pecat/oxnq/
 ---
-
 - La armonía de los cielos
 - Asteroides: formación, reservorios y taxonomía
 - Asteroides: guardando los secretos del sistema solar
