@@ -20,15 +20,12 @@ historia:
       texto: >-
         Carlos Silvera crea AstroCiencias Ecuador para compartir información
         astronómica y científica.
-      enlace: ''
     - fecha: 26 de enero de 2012
       texto: Primera publicación en Blogger.
-      enlace: ''
     - fecha: 12 de febrero de 2012
       texto: >-
         Nace la página de Facebook: observaciones astronómicas, charlas,
         exposiciones y entrevistas.
-      enlace: ''
     - fecha: '2022'
       texto: >-
         Por iniciativa de la ingeniera Alexandra Naranjo, subdirectora, se crean
@@ -93,12 +90,14 @@ queHacemos:
       texto: Organizamos campamentos astronómicos en distintos lugares de Ecuador.
       icono: campamento
     - titulo: Revista Astro&Ciencias
-      texto: Publicamos la revista trimestral de divulgación científica Astro&Ciencias.
+      texto: >-
+        Publicamos la revista trimestral de divulgación científica
+        Astro&Ciencias.
       icono: revista
     - titulo: Calendario astronómico
       texto: >-
-        Editamos cada año un calendario astronómico con las mejores fotografías de
-        nuestro concurso anual de astrofotografía.
+        Editamos cada año un calendario astronómico con las mejores fotografías
+        de nuestro concurso anual de astrofotografía.
       icono: calendario
     - titulo: Libro de efemérides
       texto: Publicamos nuestro libro anual de efemérides astronómicas.
@@ -112,6 +111,7 @@ equipo:
   personas:
     - nombre: Carlos Silvera
       cargo: Fundador y director
+      foto: /images/equipo/personas/0/foto.png
     - nombre: Sheyla Cevallos
       titulo: Est. de Biología
       cargo: Subdirectora General
